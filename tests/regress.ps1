@@ -9,6 +9,7 @@ $g1 = "$env:TEMP\dlreg-f5"
 $g2 = "$env:TEMP\dlreg-dlss"
 $g3 = "$env:TEMP\dlreg-dll"
 $g4 = "$env:TEMP\dlreg-f5b"
+$g5 = "$env:TEMP\dlreg-fremd"
 $model = "$cache\modell\310.9.16\nvngx_dlssnr.dll"   # Vorrat der Fassung 310.9.16 (276 MB), bleibt zwischen Läufen
 $modelSha = 'CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED'
 # Die App lädt keine Modell-Datei: die Fälle 4 und 4b stützen sich auf 310.9.16 aus früheren Läufen (auch im alten Pfad, die App zieht sie um)
@@ -27,7 +28,7 @@ function Ini($file, $section, $key) {
 
 $env:OSHUB_HOME = $cache
 New-Item -ItemType Directory $cache -Force | Out-Null
-foreach ($g in $g1, $g2, $g3, $g4) {
+foreach ($g in $g1, $g2, $g3, $g4, $g5) {
   Get-Process | Where-Object { $_.Path -like "$g\*" } | Stop-Process -Force
   if (Test-Path $g) { Remove-Item -LiteralPath $g -Recurse -Force }
   New-Item -ItemType Directory $g | Out-Null
@@ -89,6 +90,26 @@ if ($haveModel) {
 } else {
   Check (-not (Test-Path "$g2\nvngx_dlssnr.dll")) 'ohne Vorrat keine Modell-Datei (4b übersprungen: keine 310.9.16 im Cache)'
 }
+
+'--- 4c: fremde OptiScaler-Installation von Hand (OptiScaler.asi, Setup-Skript-Reste) entfernen; spieleigene DLLs bleiben'
+Copy-Item "$g1\winmm.dll" "$g5\OptiScaler.asi"; Copy-Item "$env:WINDIR\System32\dbghelp.dll" "$g5\dbghelp.dll"
+foreach ($f in 'OptiScaler.ini', 'OptiScaler.log', 'Remove_OptiScaler.bat', 'OptiScaler\plugins\OptiPatcher.asi', 'Licenses\a.txt', 'libxess.dll') { New-Item -ItemType Directory (Split-Path "$g5\$f") -Force | Out-Null; [IO.File]::WriteAllText("$g5\$f", 'x') }
+$u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^OptiScaler entfernt') "fremdes OptiScaler entfernt: $u"
+$alt = @(Get-ChildItem "$g5\.optiscaler-hub-backups" -Directory -Recurse -Filter 'altbestand')
+Check ($alt.Count -eq 1 -and (Ver "$($alt[0].FullName)\OptiScaler.asi") -ne '' -and (Test-Path "$($alt[0].FullName)\Remove_OptiScaler.bat") -and (Test-Path "$($alt[0].FullName)\OptiScaler\plugins\OptiPatcher.asi")) 'OptiScaler.asi, Skript und OptiScaler\ unter altbestand\'
+Check (-not (Test-Path "$g5\OptiScaler.asi") -and -not (Test-Path "$g5\OptiScaler.ini") -and -not (Test-Path "$g5\OptiScaler") -and (Test-Path "$g5\dbghelp.dll") -and (Test-Path "$g5\libxess.dll") -and (Test-Path "$g5\Licenses\a.txt")) 'Spielordner frei, dbghelp.dll, libxess.dll und Licenses\ bleiben'
+Run '--uninstall', $g5 | Out-Null; Check ($code -eq 1) 'zweites Entfernen ohne Installation abgelehnt'
+$enabler = $env:OSHUB_TEST_ENABLER   # optional: Pfad zu einer echten version.dll von DLSS Enabler, wird nur gelesen und kopiert
+if ($enabler -and (Test-Path -LiteralPath $enabler)) {
+  Copy-Item -LiteralPath $enabler "$g5\version.dll"; [IO.File]::WriteAllText("$g5\dlss-enabler.ini", 'x')
+  $u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^DLSS Enabler entfernt' -and -not (Test-Path "$g5\version.dll") -and -not (Test-Path "$g5\dlss-enabler.ini")) "DLSS Enabler entfernt: $u"
+} else { 'übersprungen: DLSS Enabler (keine Vorlage auf diesem PC)' }
+
+'--- 4d: F5 über ein von Hand installiertes OptiScaler: Altes nach altbestand\, getauschte DLL in OptiScaler\ bleibt'
+Copy-Item "$g1\winmm.dll" "$g5\dxgi.dll"; New-Item -ItemType Directory "$g5\OptiScaler" -Force | Out-Null
+[IO.File]::WriteAllText("$g5\OptiScaler\amd_fidelityfx_upscaler_dx12.dll", 'getauscht-hand'); [IO.File]::WriteAllText("$g5\OptiScaler\amd_fidelityfx_upscaler_dx12.dlsss", 'orig')
+$u = Run '--update', $g5, 'f5', 'DX12'; Check ($code -eq 0 -and $u -match '(^|\D)1 getauschte DLL behalten') "F5 über Handinstallation: $u"
+Check ((Get-Content "$g5\OptiScaler\amd_fidelityfx_upscaler_dx12.dll") -eq 'getauscht-hand' -and (Test-Path "$g5\.optiscaler-f5.manifest")) 'getauschte DLL der Handinstallation behalten'
 
 '--- 5: falsche Eingaben werden abgelehnt'
 Run '--update', $g2, 'dlss-unlocked', 'DX12' | Out-Null; Check ($code -eq 2) 'Quelle dlss-unlocked abgelehnt'
@@ -152,5 +173,5 @@ $s = Run '--find-games'
 $mine = @($s -split "`r?`n" | Where-Object { $_ -like "*`t$lib\*" })
 Check ($code -eq 0 -and $mine.Count -eq 1 -and $mine[0] -eq "Eigene`tMitDll`t$lib\MitDll") "--find-games: $s"
 
-foreach ($g in $g1, $g2, $g3, $g4, $lib) { Remove-Item -LiteralPath $g -Recurse -Force -ErrorAction SilentlyContinue }
+foreach ($g in $g1, $g2, $g3, $g4, $g5, $lib) { Remove-Item -LiteralPath $g -Recurse -Force -ErrorAction SilentlyContinue }
 'ALLES OK'

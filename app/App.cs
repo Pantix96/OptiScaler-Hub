@@ -64,7 +64,7 @@ class GameRow : INotifyPropertyChanged
     public Source Source;
     public Version Installed, Latest;
     public bool Missing, Working, Busy, AnyRelease, NoUpscaler;
-    public bool Legacy; // Altbestand DLSS Unlocked, in Read gesetzt
+    public string Foreign; // fremde Installation (Name), in Read gesetzt
     public bool Checking; // GitHub-Prüfung läuft: nur Installieren, Wechseln und Entfernen von Dateien warten
     public string Note = "", Error = "", WorkText = "Wird installiert";
 
@@ -77,7 +77,7 @@ class GameRow : INotifyPropertyChanged
         {
             if (Working) return WorkText;
             if (Missing) return "Ordner fehlt";
-            if (Absent) return "Nicht installiert";
+            if (Absent) return Foreign != null ? "Fremde Installation" : "Nicht installiert";
             if (Unchecked) return "Nicht geprüft";
             if (Latest == null) return "Installiert";
             return Outdated ? "Update" : "Aktuell";
@@ -96,7 +96,7 @@ class GameRow : INotifyPropertyChanged
     // Kante in Ruhe: mit Update gedämpft bernsteinfarben, sonst weiß 13 %
     public Brush EdgeBrush { get { return PillLoad ? AmberEdge : Edge; } }
     public string UpdateHint { get { return Outdated ? Core.Short(Installed) + " → " + Core.Short(Latest) : null; } }
-    public string SourceText { get { return Source != null ? Source.Name : Legacy ? global::Legacy.Shown : Installed != null ? "OptiScaler (nicht von dieser App)" : "Kein Paket"; } }
+    public string SourceText { get { return Source != null ? Source.Name : Foreign == global::Legacy.Name ? global::Legacy.Shown : Foreign != null ? Foreign + " (nicht von dieser App)" : "Kein Paket"; } }
     // Technik-Marken unter dem Namen (Kürzel und Punktfarbe), aus dem DLL-Scan; Streamline zählt zu DLSS
     public List<KeyValuePair<string, Brush>> Techs { get; set; }
     public static List<KeyValuePair<string, Brush>> TechMarks(IEnumerable<string> found)
@@ -182,7 +182,7 @@ class GameRow : INotifyPropertyChanged
         Missing = !Directory.Exists(Dir);
         Installed = Latest = null;
         Source = null;
-        Legacy = false;
+        Foreign = null;
         Probe = null; // nach Installation oder Prüfung neu analysieren
         HasIni = !Missing && File.Exists(System.IO.Path.Combine(Dir, "OptiScaler.ini"));
         if (Missing) return;
@@ -191,7 +191,7 @@ class GameRow : INotifyPropertyChanged
             ReadReShade();
             Source = Core.InstalledSource(Dir);
             Installed = Core.GetProxy(Dir).Version;
-            Legacy = Source == null && Core.LegacyInstalled(Dir);
+            Foreign = Core.ForeignInstalled(Dir);
             Release r;
             if (Source != null && latest.TryGetValue(Source, out r)) Latest = r.Version;
         }
@@ -205,7 +205,7 @@ class GameRow : INotifyPropertyChanged
     public string MainApi { get { return Priority.FirstOrDefault(a => Apis != null && Apis.Contains(a)); } }
     public Visibility CustomCoverVisibility { get { return CustomCover == null && !Picked ? Visibility.Collapsed : Visibility.Visible; } }
     public bool Picked; // Bild und Name aus der Store-Suche oder vom Nutzer gewählt
-    public bool CanUninstall { get { return CanInstall && Source != null; } }
+    public bool CanUninstall { get { return CanInstall && (Source != null || Foreign != null); } }
     public bool HasIni { get; private set; } // in Read gesetzt: der Getter liefe sonst bei jeder Bindung aufs Laufwerk
     public bool CanFrameGen { get { return !Busy && !Working && HasIni; } }
     public bool HasDir { get { return !Missing; } }
@@ -820,7 +820,7 @@ partial class MainView
         var prev = PageAction("previous", "Vorherige Version installieren", "Installieren", "Eine ältere Version desselben Pakets, falls die neue Probleme macht. Die OptiScaler.ini wird vorher gesichert.", "CanPrevious");
         PageAction("changes", "Änderungen des letzten Updates", "Anzeigen", "Welche INI-Werte übernommen, vom Update geändert oder zu prüfen sind, und was die Version neu macht. Deutsch oder Englisch.", "HasDir");
         PageAction("open", "Ordner öffnen", "Öffnen", "Zeigt den Spielordner im Explorer.", "HasDir");
-        var uninstall = PageAction("uninstall", "Deinstallieren", "Deinstallieren", "Entfernt OptiScaler aus dem Spiel. Die OptiScaler.ini wird vorher gesichert, das Spiel bleibt in der Liste.", "CanUninstall");
+        var uninstall = PageAction("uninstall", "Deinstallieren", "Deinstallieren", "Entfernt OptiScaler aus dem Spiel, auch eine fremde Installation wie DLSS Enabler oder DLSS Unlocked. Die OptiScaler.ini wird vorher gesichert, das Spiel bleibt in der Liste.", "CanUninstall");
         ((Button)((DockPanel)uninstall.Child).Children[0]).Foreground = GameRow.Red;
         var installButton = (Button)((DockPanel)install.Child).Children[0];
         gameRefresh = () =>
@@ -2116,7 +2116,11 @@ partial class MainView
                 case "uninstall":
                     // Über OptiScaler geladenes ReShade läuft ohne OptiScaler nicht mehr: mit wegräumen
                     bool viaOpti = row.ReShade != null && row.ReShade.EndsWith("ReShade64.dll", StringComparison.OrdinalIgnoreCase);
-                    if (!Confirm("Deinstallieren", row.SourceText + " aus " + row.Name + " entfernen?\n\nDie OptiScaler.ini wird vorher in .optiscaler-hub-backups gesichert. Das Spiel bleibt in der Liste."
+                    if (!Confirm("Deinstallieren", row.SourceText + " aus " + row.Name + " entfernen?\n\n"
+                            + (row.Source != null ? "Die OptiScaler.ini wird vorher in .optiscaler-hub-backups gesichert."
+                                : "Ihre Dateien (auch eine OptiScaler.ini) kommen nach .optiscaler-hub-backups (Ordner altbestand), nichts wird gelöscht. Ein fremder Uninstaller wird nicht gestartet"
+                                    + (row.Foreign == Legacy.Name ? ", der Eintrag von " + Legacy.Name + " unter Windows-Apps zeigt danach ins Leere." : "."))
+                            + " Das Spiel bleibt in der Liste."
                             + (viaOpti ? "\n\nReShade wird nur über OptiScaler geladen und kommt mit in die Sicherung." : ""),
                             "Deinstallieren")) break;
                     if (!await Uninstall(row)) break;
@@ -2510,6 +2514,10 @@ static class Program
                     if (args.Length < 2) { Console.WriteLine("Aufruf: --dlls-restore-file <Sicherung>"); return 2; }
                     Core.DllRestoreFile(args[1]);
                     Console.WriteLine("1 zurückgeholt");
+                    return 0;
+                case "--uninstall": // --uninstall <Ordner>: wie „Deinstallieren“, auch für eine fremde Installation
+                    if (args.Length < 2) { Console.WriteLine("Aufruf: --uninstall <Ordner>"); return 2; }
+                    Console.WriteLine(Core.Uninstall(args[1]));
                     return 0;
             }
             Console.WriteLine("Unbekannter Befehl: " + args[0]);

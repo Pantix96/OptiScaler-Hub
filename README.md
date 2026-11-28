@@ -41,6 +41,12 @@ Windows-App (WPF, deutsche Oberfläche), die für die Spiele in ihrer Liste Folg
   Grafikkarte nicht erkannt, gilt die zuletzt gewählte Fassung. Die App prüft nur die SHA-256: Sie
   weiß, dass es genau eine bekannte Fassung ist, nicht, wer sie erstellt hat. Die veränderte Fassung
   trägt keine gültige NVIDIA-Signatur.
+- **Fremde Installationen** erkennen und entfernen: OptiScaler, das von Hand oder mit einem anderen
+  Werkzeug installiert wurde (unter jedem Proxy-Namen, als `OptiScaler.asi` oder als altes
+  `nvngx.dll`), DLSS Enabler und DLSS Unlocked. Die Spielkarte nennt, was gefunden wurde;
+  „Deinstallieren“ verschiebt die Dateien in die Sicherung (`.optiscaler-hub-backups\<Zeit>\altbestand`),
+  nichts wird gelöscht. Spieleigene DLLs wie das `dbghelp.dll` von Windows bleiben, erkannt an der
+  Versionsinfo.
 - **Frame Generation** einstellen (Spielseite, Reiter OptiScaler, mit erkannten Werten und Empfehlung).
 - **ReShade** erkennen, aktualisieren und zurückholen. Das Setup von reshade.me wird nur benutzt,
   wenn es unverändert ist und das ReShade-Zertifikat trägt (Fingerabdruck wie auf reshade.me
@@ -150,8 +156,9 @@ Die Treiber-Presets schreibt die App ohne Erhöhung über `nvapi64.dll`; scheite
   hat seinen eigenen Autor und seine eigene Lizenz.
 - Steam (Valve): Spielnamen und Cover aus dem Steam-Shop, nur zur Anzeige auf deinem PC.
 
-Die App erkennt vorhandene Installationen von DLSS Unlocked und verschiebt sie vor einer F5-Installation
-in die Sicherung. Sie lädt und startet nichts davon.
+Die App erkennt fremde Installationen (OptiScaler von Hand oder aus einem anderen Werkzeug, DLSS Enabler,
+DLSS Unlocked). Auf Wunsch entfernt sie sie, vor einer F5-Installation immer: Ihre Dateien kommen in die
+Sicherung. Sie lädt und startet nichts davon, auch keinen fremden Uninstaller.
 
 Die Mechanismen für Treiber-Presets und DLSS-Indikator (NVAPI-Funktionsnummern, Setting-IDs und
 Werte, Registry-Schlüssel) stammen aus einer Analyse von DLSS Updater; es sind Fakten, kein übernommener Code.

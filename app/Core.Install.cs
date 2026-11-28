@@ -327,9 +327,11 @@ static partial class Core
 
         var parked = new List<KeyValuePair<string, string>>();
         var moved = new List<KeyValuePair<string, string>>();
-        bool legacy = before == null && LegacyInstalled(dir);
-        // Altbestand kommt samt getauschter DLLs ganz in die Sicherung
-        var swaps = legacy ? new Dictionary<string, string>() : GetSwaps(dir, proxy);
+        string foreign = ForeignInstalled(dir);
+        bool legacy = foreign != null;
+        if (legacy) foreach (string f in ForeignDlls(dir)) CheckNotLoaded(f);
+        // DLSS Unlocked kommt samt getauschter DLLs ganz in die Sicherung; bei anderen bleiben getauschte DLLs wie bisher
+        var swaps = foreign == Legacy.Name ? new Dictionary<string, string>() : GetSwaps(dir, proxy);
         bool ok = false;
         try
         {
@@ -341,7 +343,7 @@ static partial class Core
             }
 
             // Platz schaffen: altes ReShade weicht dem neuen, eine OptiScaler-DLL unter altem Namen und fremde Dateien am Zielnamen kommen in die Sicherung.
-            if (legacy) MoveLegacy(dir, proxy.File, backup, moved, PinnedModel());
+            if (legacy) MoveForeign(dir, proxy.File, backup, moved, PinnedModel(), true);
             if (withReShade)
                 foreach (string f in Directory.GetFiles(dir).Where(f => ProductOf(f) == "ReShade")) Move(f, Path.Combine(backup, "ReShade-alt", Path.GetFileName(f)), moved);
             if (proxy.File != null && File.Exists(proxy.File) && !string.Equals(Path.GetFileName(proxy.File), plan.Proxy, StringComparison.OrdinalIgnoreCase))
@@ -735,14 +737,6 @@ static partial class Core
             check(Directory.GetFiles(home).Select(Path.GetFileName).OrderBy(n => n).SequenceEqual(new[] { "dlss-unlocked-setup-gesperrt.exe", "v0.1.38-Optiscaler-F5.zip" }),
                 "alte Setups falsch aufgeräumt: " + string.Join(",", Directory.GetFiles(home).Select(Path.GetFileName)));
             RemoveOldSetups(Path.Combine(tmp, "fehlt"));
-            File.WriteAllText(Path.Combine(game, "unins000.dat"), "Inno Setup DLSS Unlocked");
-            File.WriteAllText(Path.Combine(game, "unins000.exe"), "x");
-            check(InstalledSource(game) == null, "DLSS Unlocked gilt als eigene Installation");
-            bool refused = false;
-            try { Uninstall(game); } catch (Exception) { refused = true; }
-            check(refused && File.Exists(Path.Combine(game, "unins000.exe")) && !Directory.Exists(Path.Combine(game, BackupDir)), "Uninstaller von DLSS Unlocked angefasst");
-            check(LegacyInstalled(game) && !LegacyInstalled(home), "Altbestand falsch erkannt");
-            // Verschiebeschritt vor der F5-Installation: ein Fehler mittendrin rollt zurück, sonst liegt alles unter altbestand\ (die Modell-Datei "x" ist unbekannt)
             string fa = Path.Combine(tmp, "a.bin"), fb = Path.Combine(tmp, "b.bin");
             File.WriteAllText(fa, "Fassung A");
             File.WriteAllText(fb, "Fassung B");
@@ -751,6 +745,22 @@ static partial class Core
                 Dir = Path.Combine(home, "modell"), Gpu = "Test", Gen = "",
                 Versions = new[] { new ModelVersion { Id = "310.8-nvidia", Label = "A", Cards = "RTX 50", Sha = Sha256Of(fa) }, new ModelVersion { Id = "310.8-mod", Label = "B", Cards = "RTX 40", Sha = Sha256Of(fb) } }
             };
+            File.WriteAllText(Path.Combine(game, "unins000.dat"), "Inno Setup DLSS Unlocked");
+            File.WriteAllText(Path.Combine(game, "unins000.exe"), "x");
+            check(InstalledSource(game) == null, "DLSS Unlocked gilt als eigene Installation");
+            check(ForeignInstalled(game) == Legacy.Name && ForeignInstalled(home) == null, "Altbestand falsch erkannt");
+            // Entfernen: Uninstaller unverändert in der Sicherung, nicht gestartet, Spielordner frei
+            string note = Uninstall(game, m);
+            string gone = Directory.GetDirectories(Path.Combine(game, BackupDir)).Single();
+            check(note.StartsWith(Legacy.Name + " entfernt") && File.ReadAllText(Path.Combine(gone, @"altbestand\unins000.exe")) == "x"
+                && !File.Exists(Path.Combine(game, "unins000.exe")) && !File.Exists(Path.Combine(game, "unins000.dat")) && ForeignInstalled(game) == null, "DLSS Unlocked nicht sauber entfernt: " + note);
+            DeleteTestDir(Path.Combine(game, BackupDir));
+            bool refused = false;
+            try { Uninstall(game, m); } catch (Exception) { refused = true; }
+            check(refused && !Directory.Exists(Path.Combine(game, BackupDir)), "Entfernen ohne Installation nicht abgelehnt");
+            // Verschiebeschritt vor der F5-Installation: ein Fehler mittendrin rollt zurück, sonst liegt alles unter altbestand\ (die Modell-Datei "x" ist unbekannt)
+            File.WriteAllText(Path.Combine(game, "unins000.dat"), "Inno Setup DLSS Unlocked");
+            File.WriteAllText(Path.Combine(game, "unins000.exe"), "x");
             Directory.CreateDirectory(Path.Combine(game, "OptiScaler"));
             foreach (string f in new[] { @"OptiScaler\x.dll", "dxgi.dll", ModelName, "unins001.exe" }) File.WriteAllText(Path.Combine(game, f), "x");
             File.WriteAllText(Path.Combine(game, "unins001.dat"), "Inno Setup Spiel"); // eigener Uninstaller des Spiels bleibt
@@ -760,7 +770,7 @@ static partial class Core
             bool failed = false;
             using (new FileStream(Path.Combine(game, ModelName), FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                try { MoveLegacy(game, Path.Combine(game, "dxgi.dll"), bk, moved, m); } catch (IOException) { failed = true; }
+                try { MoveForeign(game, Path.Combine(game, "dxgi.dll"), bk, moved, m, true); } catch (IOException) { failed = true; }
             }
             RollBack(game, moved);
             // nur die eigenen Dateien zählen: ein Virenscanner legt in der Sicherung kurz eigene <NAME>.tmp-Kopien an
@@ -768,9 +778,9 @@ static partial class Core
                 "Verschieben des Altbestands nicht zurückgerollt: im Spiel fehlt " + string.Join(",", legacyFiles.Where(f => !File.Exists(Path.Combine(game, f))))
                 + "; in der Sicherung " + string.Join(",", Directory.Exists(bk) ? Directory.GetFiles(bk, "*", SearchOption.AllDirectories) : new string[0]));
             moved.Clear();
-            MoveLegacy(game, Path.Combine(game, "dxgi.dll"), bk, moved, m);
+            MoveForeign(game, Path.Combine(game, "dxgi.dll"), bk, moved, m, true);
             check(legacyFiles.All(f => File.Exists(Path.Combine(bk, "altbestand", f)) && !File.Exists(Path.Combine(game, f))) && !Directory.Exists(Path.Combine(game, "OptiScaler"))
-                && File.Exists(Path.Combine(game, "unins001.exe")) && !LegacyInstalled(game), "Altbestand nicht vollständig in der Sicherung");
+                && File.Exists(Path.Combine(game, "unins001.exe")) && ForeignInstalled(game) == null, "Altbestand nicht vollständig in der Sicherung");
             // bekannte Modell-Dateien: vorher in den Vorrat; die im Hauptordner bleibt im Spiel, die unter streamline geht mit in die Sicherung
             File.WriteAllText(Path.Combine(game, "unins000.dat"), "Inno Setup DLSS Unlocked");
             File.WriteAllText(Path.Combine(game, "unins000.exe"), "x");
@@ -779,14 +789,14 @@ static partial class Core
             File.Copy(fb, Path.Combine(game, @"OptiScaler\streamline", ModelName));
             string bk2 = Path.Combine(tmp, "sicherung2");
             moved.Clear();
-            MoveLegacy(game, null, bk2, moved, m);
+            MoveForeign(game, null, bk2, moved, m, true);
             check(Sha256Of(Path.Combine(game, ModelName)) == m.Versions[0].Sha && !File.Exists(Path.Combine(bk2, "altbestand", ModelName))
                 && File.Exists(StoreFile(m, m.Versions[0])) && Sha256Of(StoreFile(m, m.Versions[0])) == m.Versions[0].Sha
                 && File.Exists(StoreFile(m, m.Versions[1])) && Sha256Of(StoreFile(m, m.Versions[1])) == m.Versions[1].Sha
-                && File.Exists(Path.Combine(bk2, @"altbestand\OptiScaler\streamline", ModelName)) && !LegacyInstalled(game), "bekannte Modell-Datei des Altbestands verloren");
+                && File.Exists(Path.Combine(bk2, @"altbestand\OptiScaler\streamline", ModelName)) && ForeignInstalled(game) == null, "bekannte Modell-Datei des Altbestands verloren");
             Directory.CreateDirectory(Path.Combine(game, "plugins"));
             File.WriteAllText(Path.Combine(game, Legacy.Asi), "x");
-            check(LegacyInstalled(game), "ASI von DLSS Unlocked nicht erkannt");
+            check(ForeignInstalled(game) == Legacy.Name, "ASI von DLSS Unlocked nicht erkannt");
             File.WriteAllText(Path.Combine(home, "state.json"), "{\"games\":[\"E:\\\\Spiel\"],\"notified\":\"NR-v0.9.86|v0.1.38\",\"source\":\"dlss-unlocked\"}");
             State st = ReadState(Path.Combine(home, "state.json"));
             check(st != null && st.games.Single() == @"E:\Spiel" && st.notified == "NR-v0.9.86|v0.1.38", "alte state.json nicht lesbar");
@@ -943,16 +953,56 @@ static partial class Core
         return found;
     }
 
-    // Installation von DLSS Unlocked im Ordner, nur lesend erkannt
-    public static bool LegacyInstalled(string dir)
+    // Fremde Installation im Ordner, nur lesend erkannt: Name für die Anzeige, null ohne.
+    // Mit Dateiliste der App ist es die eigene, auch wenn daneben Fremdes liegt.
+    public static string ForeignInstalled(string dir)
     {
-        return FindUninstallers(dir).Count > 0 || File.Exists(Path.Combine(dir, Legacy.Asi));
+        if (InstalledSource(dir) != null) return null;
+        if (FindUninstallers(dir).Count > 0 || File.Exists(Path.Combine(dir, Legacy.Asi))) return Legacy.Name;
+        var found = ForeignDlls(dir).Select(ForeignProduct).ToList();
+        return found.Contains(Enabler) ? Enabler : found.FirstOrDefault();
     }
 
-    // Altbestand vor dem Entpacken nach backup\altbestand; über moved, damit ein Fehlschlag alles zurückrollt.
+    const string Enabler = "DLSS Enabler"; // bringt OptiScaler mit, lädt sich unter einem Proxy-Namen
+    // nur Namen, die keinem Spiel gehören; amd_fidelityfx_*.dll und libxess.dll können eigene des Spiels sein
+    static readonly string[] ForeignExtras = { "OptiScaler.ini", "OptiScaler.log", "Remove_OptiScaler.bat", "Remove OptiScaler.bat",
+        "dlss-enabler.ini", "dlss-enabler.log", ".nodix_dlssenabler_version", "nvngx-wrapper.dll" }; // dlssg_to_fsr3_amd_is_better.dll nicht: kann zu Nukems eigener Mod gehören
+
+    // Loader-DLLs fremder Installationen: Proxy-Namen, OptiScaler.asi, nvngx.dll (OptiScaler vor 0.9), nur mit passender Versionsinfo
+    static List<string> ForeignDlls(string dir)
+    {
+        return ProxyNames.Concat(new[] { Legacy.Asi, "OptiScaler.asi", "nvngx.dll" }).Select(n => Path.Combine(dir, n)).Where(f => ForeignProduct(f) != null).ToList();
+    }
+
+    // OptiScaler unter jedem Namen oder DLSS Enabler; null für alles andere, etwa das dbghelp.dll von Windows
+    static string ForeignProduct(string file)
+    {
+        if (!File.Exists(file)) return null;
+        var info = FileVersionInfo.GetVersionInfo(file);
+        if (info.ProductName == "OptiScaler" || string.Equals(info.OriginalFilename, "OptiScaler.dll", StringComparison.OrdinalIgnoreCase)) return "OptiScaler";
+        if (info.ProductName == Enabler || string.Equals(info.OriginalFilename, "dlss-enabler.dll", StringComparison.OrdinalIgnoreCase)) return Enabler;
+        return null;
+    }
+
+    // Entfernt eine fremde Installation: alles nach altbestand in der Sicherung, nichts gelöscht, kein fremder Uninstaller gestartet
+    static string RemoveForeign(string dir, Model model)
+    {
+        string foreign = ForeignInstalled(dir);
+        if (foreign == null) throw new Exception("Keine Installation von OptiScaler in diesem Ordner.");
+        foreach (string f in ForeignDlls(dir)) CheckNotLoaded(f);
+        MoveOldBackups(dir);
+        string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        var moved = new List<KeyValuePair<string, string>>();
+        try { MoveForeign(dir, null, backup, moved, model ?? PinnedModel(), false); }
+        catch (Exception) { RollBack(dir, moved); throw; }
+        if (ForeignInstalled(dir) != null) throw new Exception("Entfernen unvollständig, im Spielordner liegt noch " + foreign + ". Sicherung: " + backup);
+        return foreign + " entfernt. Die Dateien liegen in " + Path.Combine(backup, "altbestand");
+    }
+
+    // Fremde Installation nach backup\altbestand (vor dem Entpacken oder beim Entfernen); über moved, damit ein Fehlschlag alles zurückrollt.
     // Nur die Uninstaller von DLSS Unlocked, nicht etwa den eigenen unins000.exe eines GOG-Spiels.
-    // Eine bekannte Modell-Datei (Hauptordner, OptiScaler\streamline) kommt vorher in den Vorrat; die im Hauptordner bleibt dann im Spiel.
-    static void MoveLegacy(string dir, string proxyFile, string backup, List<KeyValuePair<string, string>> moved, Model model)
+    // Eine bekannte Modell-Datei (Hauptordner, OptiScaler\streamline) kommt vorher in den Vorrat; bei install bleibt die im Hauptordner im Spiel.
+    static void MoveForeign(string dir, string proxyFile, string backup, List<KeyValuePair<string, string>> moved, Model model, bool install)
     {
         foreach (string d in new[] { dir, Path.Combine(dir, "OptiScaler", "streamline") })
         {
@@ -961,13 +1011,17 @@ static partial class Core
             catch (Exception e) { Log("Modell-Datei in " + d + " nicht in den Vorrat: " + e.Message); }
         }
         bool keepModel;
-        try { keepModel = KnownModel(model, Path.Combine(dir, ModelName), false) != null; }
+        try { keepModel = install && KnownModel(model, Path.Combine(dir, ModelName), false) != null; }
         catch (Exception) { keepModel = false; } // unlesbar: wie eine unbekannte in die Sicherung
         string root = Path.GetFullPath(dir) + "\\";
         var files = FindUninstallers(dir).SelectMany(d => new[] { d, Path.ChangeExtension(d, ".exe") }).ToList();
         string opti = Path.Combine(dir, "OptiScaler");
         if (Directory.Exists(opti)) files.AddRange(Directory.GetFiles(opti, "*", SearchOption.AllDirectories));
         files.Add(Path.Combine(dir, Legacy.Asi));
+        files.AddRange(ForeignDlls(dir));
+        files.AddRange(ForeignExtras.Select(n => Path.Combine(dir, n)));
+        string forwarder = Path.Combine(dir, "nvngx.dll_dlssnr.dll"); // Weiche von F5, Licenses\ bleibt: der Name kann dem Spiel gehören
+        if ((ProductOf(forwarder) ?? "").StartsWith("OptiScaler")) files.Add(forwarder);
         if (proxyFile != null) files.Add(proxyFile);
         if (!keepModel) files.Add(Path.Combine(dir, ModelName));
         var rel = files.Where(File.Exists).Select(f => Path.GetFullPath(f).Substring(root.Length)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -1080,7 +1134,7 @@ static partial class Core
         string running = RunningProcess(dir);
         if (running != null) throw new Exception("Spiel läuft noch (" + running + "). Bitte beenden.");
         Source source = InstalledSource(dir);
-        if (source == null) throw new Exception("Keine Installation von OptiScaler F5 in diesem Ordner (von Hand oder von einem anderen Werkzeug installiert?).");
+        if (source == null) return RemoveForeign(dir, model);
         CheckNotLoaded(GetProxy(dir).File);
 
         MoveOldBackups(dir);

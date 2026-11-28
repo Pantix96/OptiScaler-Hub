@@ -620,10 +620,10 @@ partial class MainView
         }
         var otherNote = new TextBlock
         {
-            Text = row.Legacy ? "Die vorhandenen Dateien von " + Legacy.Name + " kommen in die Sicherung (Ordner altbestand), der Eintrag von " + Legacy.Name + " unter Windows-Apps zeigt danach ins Leere."
-                : "Eine OptiScaler-Installation, die nicht von dieser App stammt, wird ersetzt. Überschriebene Dateien und die INI kommen in die Sicherung, die INI wird nicht übernommen.",
+            Text = "Die vorhandenen Dateien von " + row.Foreign + " (nicht von dieser App) kommen in die Sicherung (Ordner altbestand), die INI wird nicht übernommen."
+                + (row.Foreign == Legacy.Name ? " Der Eintrag von " + Legacy.Name + " unter Windows-Apps zeigt danach ins Leere." : ""),
             Foreground = amber, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
-            Visibility = row.Source == null && (row.Installed != null || row.Legacy) ? Visibility.Visible : Visibility.Collapsed
+            Visibility = row.Foreign != null ? Visibility.Visible : Visibility.Collapsed
         };
         panel.Children.Add(otherNote);
         panel.Children.Add(apiPanel);
