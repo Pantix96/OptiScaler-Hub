@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+jobs:
+  release:
+    runs-on: windows-latest
+    # Schreibrecht nur für diesen Job: das Release anlegen
+    permissions:
+      contents: write
+    steps:
+      # Der Besitzer kann @v4 auf einen Commit-SHA festlegen (braucht Netzzugriff zum Nachschlagen).
+      - uses: actions/checkout@v4
+
+      - name: Bauen und Selbsttest
+        shell: powershell
+        # Tag nur über env, nie in den Skripttext eingesetzt: ein Anführungszeichen im Tag liefe sonst als Code
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+$') { Write-Host "Tag ist nicht vX.Y.Z, abgebrochen."; exit 1 }
+          $v = $env:TAG.TrimStart('v')
+          powershell -NoProfile -ExecutionPolicy Bypass -File app\build.ps1 -Version $v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Prüfsumme bilden
+        shell: powershell
+        run: |
+          $h = (Get-FileHash OptiScaler-Hub.exe -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD\OptiScaler-Hub.exe.sha256", "$h  OptiScaler-Hub.exe`n")
+
+      - name: Release anlegen
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$env:TAG" OptiScaler-Hub.exe OptiScaler-Hub.exe.sha256 --title "$env:TAG" --generate-notes

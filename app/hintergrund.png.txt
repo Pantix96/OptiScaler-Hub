@@ -1,0 +1,4 @@
+hintergrund.png: Hintergrundbild der App, in die exe eingebettet (build.ps1, /resource).
+Herkunft: vom Nutzer am 2026-11-16 mit ChatGPT erzeugt, 1536x1024, ohne Text und Logos.
+Auftrag: abstraktes Hintergrundbild 16:9, fast schwarzer Grund, grüne Lichtbahnen #76B900 von links oben,
+rote #ED1C24 von rechts unten, Mitte dunkel, kein Text, keine Logos.

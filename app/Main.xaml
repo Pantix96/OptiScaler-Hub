@@ -1,0 +1,830 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        Title="OptiScaler Hub" Width="1060" Height="700" MinWidth="780" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="#050607" Foreground="#F5F5F7"
+        FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <!-- Titel: Windows-11-Schrift für große Größen, ohne sie Segoe UI -->
+    <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <!-- Rauchglas über dem Hintergrundbild: Flächen schwarz 70 %, Kante weiß 13 %; darauf Erhöhtes und Gewähltes weiß durchscheinend -->
+    <SolidColorBrush x:Key="Panel" Color="#B30A0C0E"/>
+    <SolidColorBrush x:Key="Edge" Color="#21FFFFFF"/>
+    <SolidColorBrush x:Key="Raised" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="Chosen" Color="#26FFFFFF"/>
+    <SolidColorBrush x:Key="Line" Color="#21FFFFFF"/>
+    <SolidColorBrush x:Key="Sub" Color="#B9BEC4"/>
+    <SolidColorBrush x:Key="Muted" Color="#9AA0A6"/>
+    <SolidColorBrush x:Key="Green" Color="#76B900"/>
+    <SolidColorBrush x:Key="GreenDeep" Color="#1D2E12"/>
+    <SolidColorBrush x:Key="HoverBg" Color="#33FFFFFF"/>
+    <!-- Kartengröße setzt MainView passend zur Fensterbreite -->
+    <sys:Double x:Key="CardW">178</sys:Double>
+    <sys:Double x:Key="CoverH">248</sys:Double>
+
+    <!-- Fokusrahmen: WPF zeigt ihn nur bei Tastaturbedienung, nicht nach Mausklicks -->
+    <Style x:Key="Ring">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" RadiusX="12" RadiusY="12" Stroke="#F5F5F7" StrokeThickness="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Kapsel-Knopf: der große Radius wird auf die halbe Höhe begrenzt -->
+    <Style x:Key="Quiet" TargetType="Button">
+      <Setter Property="Background" Value="{StaticResource Raised}"/>
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="14,7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource HoverBg}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.7"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Style.Resources>
+        <!-- grüne Knöpfe bleiben beim Überfahren grün -->
+        <SolidColorBrush x:Key="HoverBg" Color="#27401A"/>
+      </Style.Resources>
+      <Setter Property="Background" Value="{StaticResource GreenDeep}"/>
+      <Setter Property="Foreground" Value="#8FD61F"/>
+      <Setter Property="BorderBrush" Value="#3E5F17"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style x:Key="Solid" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Background" Value="{StaticResource Green}"/>
+      <Setter Property="Foreground" Value="#0B1A00"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="O" Background="{TemplateBinding Background}" CornerRadius="10">
+              <!-- Aufhellen statt Durchscheinen: Grün bleibt grün, die ruhige Kapsel wird heller -->
+              <Border x:Name="B" Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1FFFFFFF"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="O" Property="Opacity" Value="0.7"/></Trigger>
+              <!-- gesperrt: graue Fläche statt durchscheinendem Grün, sonst ist die Schrift kaum lesbar; auf B, damit es auch bei lokal gebundener Schriftfarbe gilt -->
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="O" Property="Background" Value="{StaticResource Raised}"/>
+                <Setter TargetName="B" Property="TextElement.Foreground" Value="{StaticResource Muted}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Style.Resources>
+        <SolidColorBrush x:Key="HoverBg" Color="#1FFFFFFF"/>
+      </Style.Resources>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Padding" Value="8"/>
+    </Style>
+    <!-- Reiter im Kopf; MainView.ApplyTab färbt den gewählten -->
+    <Style x:Key="Tab" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Style.Resources>
+        <SolidColorBrush x:Key="HoverBg" Color="#1FFFFFFF"/>
+      </Style.Resources>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="14,5"/>
+      <Setter Property="Margin" Value="0,0,4,0"/>
+    </Style>
+    <Style x:Key="Field" TargetType="TextBox">
+      <Setter Property="Background" Value="{StaticResource Raised}"/>
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="CaretBrush" Value="#F5F5F7"/>
+      <!-- heller als Line: Feldrand braucht Kontrast 3:1 -->
+      <Setter Property="BorderBrush" Value="#8E8E93"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Green}"/></Trigger>
+              <Trigger Property="IsReadOnly" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.5"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Choice" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+      <Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="B" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="14" Padding="14,10">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Raised}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Green}"/>
+                <Setter TargetName="B" Property="Background" Value="{StaticResource GreenDeep}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Menu" TargetType="ContextMenu">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <!-- Schatten auf eigener Fläche dahinter, sonst wird der Text unscharf; der Rand lässt ihm Platz im Popup -->
+            <Grid Margin="0,0,12,12">
+              <Border Background="#0A0C0E" CornerRadius="14">
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.5"/></Border.Effect>
+              </Border>
+              <!-- Rauchglas fast deckend: das Menü liegt über Covern, die Schrift muss lesbar bleiben -->
+              <Border Background="#F20A0C0E" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="200">
+                <StackPanel IsItemsHost="True"/>
+              </Border>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MenuLine" TargetType="Separator">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Separator"><Border Height="1" Background="{StaticResource Line}" Margin="8,4"/></ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MenuEntry" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Grid>
+              <Border x:Name="B" Background="Transparent" CornerRadius="9" Padding="12,8">
+                <DockPanel>
+                  <!-- Häkchen nur bei ankreuzbaren Einträgen, die gewählt sind -->
+                  <TextBlock x:Name="Check" DockPanel.Dock="Right" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Green}" Margin="16,0,0,0"
+                             VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                </DockPanel>
+              </Border>
+              <!-- Balken zusätzlich zur Fläche: das Grau allein hebt sich kaum ab -->
+              <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="0,7" CornerRadius="1.5" Background="{StaticResource Green}" Visibility="Hidden"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="B" Property="Background" Value="{StaticResource Chosen}"/>
+                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+      <!-- MinWidth 0: sonst gilt die Mindestbreite des Systemstils und die Leiste wird doppelt so breit -->
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <!-- 50 % Weiß: 3:1 zum Untergrund, auch über dem Bild ohne Glas -->
+                    <ControlTemplate TargetType="Thumb"><Border Background="#A6FFFFFF" CornerRadius="4"/></ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" Background="Transparent">
+              <!-- Schiene aus: #808084 für 3:1 zur Kartenfläche, auch über hellen Bildstellen in schmalen Fenstern (gerechnet, nicht gemessen) -->
+              <Border x:Name="Rail" Width="36" Height="20" CornerRadius="10" Background="#808084" BorderBrush="Transparent" BorderThickness="1">
+                <Border x:Name="Knob" Width="14" Height="14" CornerRadius="7" Background="#F5F5F7" HorizontalAlignment="Left" Margin="2,0">
+                  <Border.RenderTransform><TranslateTransform x:Name="Slide"/></Border.RenderTransform>
+                </Border>
+              </Border>
+              <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Rail" Property="Background" Value="{StaticResource Green}"/>
+                <Setter TargetName="Knob" Property="Background" Value="#000000"/>
+                <!-- Knopf gleitet über die 16 px der Schiene statt zu springen -->
+                <Trigger.EnterActions>
+                  <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="X" To="16" Duration="0:0:0.15"/></Storyboard></BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.15"/></Storyboard></BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Fläche der Einstellungen -->
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource Panel}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Edge}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="20"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- Hintergrund über alle drei Seiten: Bild (MainView.LoadBackdrop), darüber Abdunklung, in der Mitte stärker als am Rand; ohne Bild bleibt der Fenstergrund -->
+    <Border x:Name="Backdrop" Grid.RowSpan="2" IsHitTestVisible="False"/>
+    <Rectangle Grid.RowSpan="2" IsHitTestVisible="False">
+      <Rectangle.Fill>
+        <RadialGradientBrush RadiusX="0.72" RadiusY="0.72">
+          <!-- nach Screenshots eingestellt: Mitte 60 %, Rand 45 %; Zählerzeile und Reiter der Spielseite liegen sonst auf der hellsten grünen Bahn -->
+          <GradientStop Color="#99000000" Offset="0"/>
+          <GradientStop Color="#73000000" Offset="1"/>
+        </RadialGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
+
+    <!-- Seite: Spiele; Reihenfolge im XAML = Tab-Reihenfolge -->
+    <Grid x:Name="GamesPage" Margin="26,16,18,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <!-- Kopfzeile: Name, Leiste aus einem Stück, „Alle aktualisieren“; zu schmal: MainView.FitHead rückt die Leiste unter den Namen -->
+      <Grid x:Name="Head" Margin="0,0,8,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="AppName" Text="OptiScaler Hub" FontFamily="{StaticResource Display}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Border x:Name="HeadBar" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,0" Padding="4"
+                Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="12">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Border Width="1" Height="18" Background="{StaticResource Line}" Margin="4,0,6,0" VerticalAlignment="Center"/>
+              <Button x:Name="AddButton" Tag="add" Style="{StaticResource Icon}" Content="&#xE710;" FontSize="14" Margin="0,0,2,0"
+                      ToolTip="Spiel hinzufügen: Spiel-EXE auswählen. Nur für Einzelspieler ohne Anti-Cheat." AutomationProperties.Name="Spiel hinzufügen"/>
+              <Button x:Name="RefreshButton" Tag="refresh" Style="{StaticResource Icon}" Content="&#xE72C;" FontSize="14" Margin="0,0,2,0"
+                      ToolTip="Nach Updates suchen" AutomationProperties.Name="Nach Updates suchen"/>
+              <Button x:Name="NavSettings" Tag="nav-settings" Style="{StaticResource Icon}" Content="&#xE713;" FontSize="14"
+                      ToolTip="Einstellungen" AutomationProperties.Name="Einstellungen"/>
+            </StackPanel>
+            <!-- zu schmal für alle Reiter: sie scrollen waagerecht (Mausrad, Tab-Taste) -->
+            <ScrollViewer x:Name="TabScroll" VerticalAlignment="Center" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="Tabs" Orientation="Horizontal"/>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+        <!-- mit Auswahl ausgeblendet: dann gilt „Auswahl aktualisieren“ (MainView.UpdateSummary) -->
+        <StackPanel x:Name="AllBar" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="AllButton" Tag="all" Style="{StaticResource Solid}" Padding="14,7" FontSize="12" Content="Alle aktualisieren"
+                  ToolTip="Aktualisiert OptiScaler und die DLSS-Dateien (DLSS, Streamline, XeSS, FSR, DirectStorage) aller Spiele"/>
+          <Button x:Name="TechButton" Tag="techs" Style="{StaticResource Icon}" Content="&#xE70D;" Margin="4,0,0,0"
+                  ToolTip="Techniken für DLL-Updates wählen" AutomationProperties.Name="Techniken wählen">
+            <Button.ContextMenu>
+              <ContextMenu Style="{StaticResource Menu}">
+                <MenuItem Tag="tech" Header="DLSS" Style="{StaticResource MenuEntry}" IsCheckable="True" StaysOpenOnClick="True"/>
+                <MenuItem Tag="tech" Header="Streamline" Style="{StaticResource MenuEntry}" IsCheckable="True" StaysOpenOnClick="True"/>
+                <MenuItem Tag="tech" Header="XeSS" Style="{StaticResource MenuEntry}" IsCheckable="True" StaysOpenOnClick="True"/>
+                <MenuItem Tag="tech" Header="FSR" Style="{StaticResource MenuEntry}" IsCheckable="True" StaysOpenOnClick="True"/>
+                <MenuItem Tag="tech" Header="DirectStorage" Style="{StaticResource MenuEntry}" IsCheckable="True" StaysOpenOnClick="True"/>
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+        </StackPanel>
+      </Grid>
+      <!-- mit Auswahl ersetzt diese Leiste die Zählerzeile (MainView.UpdateSummary) -->
+      <DockPanel x:Name="SelectBar" Grid.Row="1" Margin="0,8,8,14" Visibility="Collapsed">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="SelectRunButton" Tag="select-run" Style="{StaticResource Solid}" Padding="14,6" FontSize="12" Content="Auswahl aktualisieren"
+                  ToolTip="Aktualisiert OptiScaler und die DLSS-Dateien der gewählten Spiele"/>
+          <Button Tag="select-done" Style="{StaticResource Quiet}" Padding="14,6" FontSize="12" Margin="6,0,0,0" Content="Fertig" ToolTip="Auswahl beenden (Esc)"/>
+        </StackPanel>
+        <!-- Rauchglas wie die Zählerzeile: die Leiste liegt sonst auf der hellsten grünen Bahn -->
+        <Border HorizontalAlignment="Left" VerticalAlignment="Center" MinHeight="28" Padding="10,0"
+                Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="SelectText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button Tag="select-all" Style="{StaticResource Tab}" Content="Alle sichtbaren wählen" VerticalAlignment="Center" Margin="0"
+                    ToolTip="Wählt alle Spiele des gewählten Reiters"/>
+          </StackPanel>
+        </Border>
+      </DockPanel>
+      <!-- reine Anzeige; Rauchglas: die Zeile liegt sonst bei kleinem Fenster auf der hellsten grünen Bahn (Kontrast unter 4,5:1) -->
+      <Border x:Name="CountBar" Grid.Row="1" Margin="0,6,8,14" MinHeight="28" HorizontalAlignment="Left" Padding="10,0"
+              Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10">
+        <TextBlock x:Name="CountText" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </Border>
+      <!-- mehr Bildbereich oben (12 px) und links (8 px), als Rand der Liste zurückgegeben: ein angehobenes Bild wird am Rand nicht abgeschnitten -->
+      <ScrollViewer x:Name="GamesScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="-8,-12,0,0">
+        <!-- rechter Rand -14: der Abstand der letzten Karte darf unter die Bildlaufleiste, so enden die Karten bündig mit der Kopfzeile -->
+        <ItemsControl x:Name="Games" Focusable="False" Margin="8,12,-14,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <!-- Karten anderer Reiter ausblenden (MainView.ApplyTab) -->
+          <ItemsControl.ItemContainerStyle>
+            <Style TargetType="ContentPresenter">
+              <Setter Property="Visibility" Value="{Binding CardVisibility}"/>
+            </Style>
+          </ItemsControl.ItemContainerStyle>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid x:Name="Card" Tag="card" Width="{DynamicResource CardW}" Margin="0,0,14,16">
+                <!-- Rahmen aus Rauchglas; mit Update ist die Kante schon in Ruhe gedämpft bernsteinfarben -->
+                <Border CornerRadius="14" Background="{StaticResource Panel}" BorderBrush="{Binding EdgeBrush}" BorderThickness="1"/>
+                <!-- Kante in der Farbe des Zustands: blendet beim Anheben ein (MainView.Lift) -->
+                <Border x:Name="Edge" CornerRadius="14" BorderBrush="{Binding DotBrush}" BorderThickness="1" Opacity="0" IsHitTestVisible="False"/>
+                <!-- Rechtsklick auf die Karte und der „…“-Knopf öffnen dasselbe Menü -->
+                <StackPanel Background="Transparent" Margin="8,8,8,10">
+                  <StackPanel.ContextMenu>
+                    <ContextMenu Style="{StaticResource Menu}">
+                      <!-- Kurzmenü; alles Weitere auf der Spielseite (die öffnet der Linksklick) -->
+                      <MenuItem Tag="open" Header="Ordner öffnen" Style="{StaticResource MenuEntry}" IsEnabled="{Binding HasDir}"/>
+                      <MenuItem Tag="changes" Header="Änderungen des letzten Updates" Style="{StaticResource MenuEntry}" IsEnabled="{Binding HasDir}"/>
+                      <MenuItem Tag="dlls" Header="DLSS-Dateien aktualisieren" Style="{StaticResource MenuEntry}" IsEnabled="{Binding CanDlls}" ToolTip="{Binding DllHint}"/>
+                      <Separator Style="{StaticResource MenuLine}"/>
+                      <MenuItem Tag="uninstall" Header="Deinstallieren" Style="{StaticResource MenuEntry}" Foreground="#FF8A80" IsEnabled="{Binding CanUninstall}"/>
+                      <MenuItem Tag="remove" Header="Aus der Liste entfernen" Style="{StaticResource MenuEntry}" IsEnabled="{Binding CanAct}"/>
+                    </ContextMenu>
+                  </StackPanel.ContextMenu>
+                  <!-- Bild im Rahmen; hebt sich unter der Maus (MainView.Lift), nur RenderTransform und Opacity -->
+                  <!-- Klick aufs Bild öffnet die Spielseite (MainView.OnCardUp), im Auswahlmodus wählt er aus -->
+                  <Grid x:Name="Cover" Height="{DynamicResource CoverH}" Tag="game" RenderTransformOrigin="0.5,0.5" Cursor="Hand" ToolTip="Klicken: Spielseite öffnen">
+                    <!-- unsichtbarer Knopf für Tastatur (Tab, Enter, Leertaste) und UI-Automation; die Maus geht über OnCardUp, damit Schild und Punkt ihre Tooltips behalten -->
+                    <Button x:Name="Open" Tag="game" IsHitTestVisible="False" FocusVisualStyle="{StaticResource Ring}" AutomationProperties.Name="{Binding PageName}"
+                            AutomationProperties.ItemStatus="{Binding DotTip}">
+                      <Button.Template>
+                        <ControlTemplate TargetType="Button"><Border Background="Transparent"/></ControlTemplate>
+                      </Button.Template>
+                    </Button>
+                    <!-- Schatten auf eigener Fläche hinter dem Bild, sonst wird der Text unscharf -->
+                    <Border x:Name="Shadow" Background="#000000" CornerRadius="9" Opacity="0">
+                      <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="6" Direction="270" Opacity="0.8"/></Border.Effect>
+                    </Border>
+                    <Border CornerRadius="9" Background="{StaticResource Raised}"/>
+                    <!-- ohne Bild: Controller-Symbol mit dem Namen darunter -->
+                    <StackPanel VerticalAlignment="Center" Margin="14,0" Visibility="{Binding PlaceholderVisibility}">
+                      <!-- #969BA1: 3:1 zur Bildfläche (Raised), auch über hellen Bildstellen (gerechnet, nicht gemessen) -->
+                      <TextBlock Text="&#xE7FC;" FontFamily="Segoe MDL2 Assets" FontSize="42" Foreground="#969BA1" HorizontalAlignment="Center"/>
+                      <TextBlock Text="{Binding Name}" Foreground="{StaticResource Sub}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" MaxHeight="54" Margin="0,10,0,0"/>
+                    </StackPanel>
+                    <!-- die Rundung schneidet das Bild zu: Hintergrund einer Border folgt ihrer Form -->
+                    <Border CornerRadius="9" Background="{Binding Cover}"/>
+                    <!-- gewählt: grüner Rand ums Bild -->
+                    <Border CornerRadius="9" BorderBrush="{StaticResource Green}" BorderThickness="2" IsHitTestVisible="False" Visibility="{Binding SelectedVisibility}"/>
+                    <!-- Launcher-Schild; rückt nach rechts, solange das Häkchen sichtbar ist (MainView.Lift, Trigger unten) -->
+                    <Border x:Name="Badges" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" Background="#CC000000" CornerRadius="7" Padding="8,2,8,3">
+                      <TextBlock Text="{Binding LauncherText}" FontSize="11" FontWeight="SemiBold"/>
+                    </Border>
+                    <!-- Häkchen-Plakette: sichtbar bei Maus, Tastaturfokus auf ihr oder sobald etwas gewählt ist -->
+                    <Button x:Name="Check" Tag="select" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" Width="24" Height="24" Opacity="0" Cursor="Hand"
+                            ToolTip="Auswählen" FocusVisualStyle="{StaticResource Ring}" AutomationProperties.Name="{Binding SelectName}" AutomationProperties.ItemStatus="{Binding SelectStatus}">
+                      <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                          <Border x:Name="B" CornerRadius="12" Background="#B3000000" BorderBrush="#F5F5F7" BorderThickness="1.5">
+                            <!-- 0.5: Häkchen hält 3:1 zur Plakette auch über einem weißen Cover -->
+                            <TextBlock x:Name="T" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="#F5F5F7" Opacity="0.5"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="Opacity" Value="1"/></Trigger>
+                            <DataTrigger Binding="{Binding Selected}" Value="True">
+                              <Setter TargetName="B" Property="Background" Value="#76B900"/>
+                              <Setter TargetName="B" Property="BorderBrush" Value="#76B900"/>
+                              <Setter TargetName="T" Property="Foreground" Value="#0B1A00"/>
+                              <Setter TargetName="T" Property="Opacity" Value="1"/>
+                            </DataTrigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Button.Template>
+                    </Button>
+                    <!-- Statuspunkt (Grün aktuell, Bernstein Update da, Grau nicht installiert, Rot Fehler) und „…“ -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
+                      <!-- kleiner als der „…“-Knopf daneben: der Punkt ist Anzeige, kein Knopf -->
+                      <Border Width="18" Height="18" CornerRadius="9" Background="#CC000000" Margin="0,0,4,0" VerticalAlignment="Center" ToolTip="{Binding DotTip}">
+                        <Ellipse Width="9" Height="9" Fill="{Binding DotBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <Button Tag="menu" Content="&#xE712;" FontSize="12" Padding="6" ToolTip="Weitere Aktionen" AutomationProperties.Name="{Binding MenuName}">
+                        <Button.Style>
+                          <Style TargetType="Button" BasedOn="{StaticResource Icon}">
+                            <Style.Resources>
+                              <SolidColorBrush x:Key="HoverBg" Color="#000000"/>
+                            </Style.Resources>
+                            <Setter Property="Background" Value="#CC000000"/>
+                            <Setter Property="Foreground" Value="#F5F5F7"/>
+                          </Style>
+                        </Button.Style>
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                  <!-- Platz für zwei Namenszeilen auch bei kurzem Namen: die Markenzeilen einer Reihe stehen auf einer Linie -->
+                  <DockPanel Margin="1,9,0,0" MinHeight="36">
+                    <!-- Kapsel nur, wenn etwas zu tun ist: Laden oder Installieren; den Stand zeigt der Punkt. Oben -3: mittig zur ersten Namenszeile -->
+                    <Button DockPanel.Dock="Right" Tag="pill" Content="{Binding PillText}" Background="{Binding PillBack}" Foreground="{Binding PillFore}" VerticalAlignment="Top"
+                            Padding="10,4" FontSize="12" Margin="8,-3,0,0" IsEnabled="{Binding CanPill}" Visibility="{Binding PillVisibility}"
+                            ToolTip="{Binding PillHint}" AutomationProperties.Name="{Binding PillName}" Style="{StaticResource Solid}"/>
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding NameTip}" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"
+                               VerticalAlignment="Top"/>
+                  </DockPanel>
+                  <!-- Technik-Marken aus dem DLL-Scan: Punkt in Lagerfarbe und Kürzel; die OptiScaler-Version steht im Tooltip des Statuspunkts -->
+                  <DockPanel Margin="1,7,0,0" Height="18">
+                    <ItemsControl ItemsSource="{Binding Techs}" Focusable="False" VerticalAlignment="Center" ClipToBounds="True">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="6" Padding="6,0,7,1" Margin="0,0,4,0">
+                            <StackPanel Orientation="Horizontal">
+                              <Ellipse Width="6" Height="6" Fill="{Binding Value}" VerticalAlignment="Center" Margin="0,1,5,0"/>
+                              <TextBlock Text="{Binding Key}" Foreground="{StaticResource Sub}" FontSize="11" FontWeight="SemiBold"/>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </DockPanel>
+                  <!-- was „Laden“ tauscht, eine Zeile; die volle Liste im Tooltip wie an der Kapsel -->
+                  <TextBlock Text="{Binding UpdateLine}" Visibility="{Binding UpdateLineVisibility}" Foreground="#FFB547" FontSize="11" Margin="1,6,0,0"
+                             TextTrimming="CharacterEllipsis" ToolTip="{Binding PillHint}"/>
+                  <TextBlock Text="{Binding NoteText}" Visibility="{Binding NoteVisibility}" Foreground="{Binding NoteBrush}" FontSize="11" TextWrapping="Wrap" Margin="1,6,0,0"
+                             MaxHeight="44" TextTrimming="CharacterEllipsis" ToolTip="{Binding NoteText}"/>
+                </StackPanel>
+              </Grid>
+              <!-- MainView.Lift blendet ein: bei Maus zusammen mit dem Anheben, bei Tastaturfokus aufs Häkchen ohne; der Trigger gilt für Karten, die Lift noch nicht bewegt hat -->
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Selecting}" Value="True">
+                  <Setter TargetName="Check" Property="Opacity" Value="1"/>
+                  <Setter TargetName="Badges" Property="RenderTransform"><Setter.Value><TranslateTransform X="30"/></Setter.Value></Setter>
+                </DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock x:Name="EmptyText" Grid.Row="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                 Text="Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen."/>
+    </Grid>
+
+    <!-- Seite: Einstellungen -->
+    <!-- rechter Rand wie bei der Liste: die Bildlaufleiste steht 18 vom Fensterrand, der Inhalt endet bei 26 -->
+    <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,18,0">
+      <StackPanel Margin="26,18,0,8">
+        <Button x:Name="BackButton" Tag="nav-games" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Padding="12,5" FontSize="12" Margin="0,0,0,12"
+                AutomationProperties.Name="Zurück">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="0,1,8,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Zurück"/>
+          </StackPanel>
+        </Button>
+        <TextBlock Text="Einstellungen" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,18"/>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <Button x:Name="ScanButton" Tag="scan" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Spiele suchen" VerticalAlignment="Center"
+                    ToolTip="Sucht in Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen Bibliotheksordnern. Entfernte Spiele bleiben draußen."/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Spiele suchen" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="Findet installierte Spiele mit DLSS, FSR oder XeSS aus Steam, anderen Launchern und deinen Bibliotheksordnern. Aus der Liste entfernte Spiele bleiben draußen."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel>
+              <Button x:Name="LibAddButton" Tag="lib-add" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Ordner hinzufügen" VerticalAlignment="Center"
+                      AutomationProperties.Name="Bibliotheksordner hinzufügen"/>
+              <StackPanel Margin="0,0,20,0">
+                <TextBlock Text="Bibliotheksordner" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="Ordner, in denen deine Spielordner liegen, etwa D:\Games. Jeder Unterordner mit DLSS, FSR oder XeSS kommt beim Suchen in die Liste."/>
+              </StackPanel>
+            </DockPanel>
+            <!-- MainView.ShowLibraries: eine Zeile je Ordner mit „Entfernen“ -->
+            <StackPanel x:Name="LibraryList"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <Button Tag="covers-redo" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Bilder neu zuordnen" VerticalAlignment="Center"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Bilder und Namen" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="Fragt Steam erneut nach Bildern, die bisher fehlten, und sucht Spiele ohne Treffer noch einmal im Steam-Store. Eigene Bilder und Namen bleiben."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <!-- MainView.MarkCardSize färbt die gewählte Größe -->
+            <StackPanel x:Name="CardSizes" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Tag="cardsize" CommandParameter="compact" Content="Kompakt" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Kompakt"/>
+              <Button Tag="cardsize" CommandParameter="normal" Content="Normal" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Normal"/>
+              <Button Tag="cardsize" CommandParameter="large" Content="Groß" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Groß" Margin="0"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Kartengröße" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Wie groß die Spiele in der Liste erscheinen."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <Button Tag="backups" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Sicherungen anzeigen" VerticalAlignment="Center"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Sicherungen" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="DLSS-Dateien, die beim Aktualisieren ersetzt wurden, je Spiel. Einzeln oder je Spiel zurückholen."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <!-- nur mit NVIDIA-Karte sichtbar (MainView.ShowNvidia) -->
+        <Border x:Name="NvCard" Style="{StaticResource Card}" Visibility="Collapsed">
+          <StackPanel>
+            <DockPanel>
+              <Button Tag="nv-global" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Übernehmen" VerticalAlignment="Top"
+                      AutomationProperties.Name="DLSS-Presets übernehmen"/>
+              <StackPanel Margin="0,0,20,0">
+                <TextBlock Text="DLSS-Presets (Treiber, global)" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="Gilt für jedes DLSS-Spiel ab dem nächsten Start, auch ohne OptiScaler. Ein Preset pro Spiel (Spielseite, Reiter Treiber) geht vor. Die NVIDIA App schreibt dieselben Einstellungen."/>
+              </StackPanel>
+            </DockPanel>
+            <!-- MainView.ShowNvGlobal: je Art eine Reihe Auswahlknöpfe und der Wert im Treiber -->
+            <StackPanel x:Name="NvGlobal"/>
+          </StackPanel>
+        </Border>
+        <Border x:Name="IndicatorCard" Style="{StaticResource Card}" Visibility="Collapsed">
+          <DockPanel>
+            <CheckBox x:Name="IndicatorSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="DLSS-Indikator im Spiel"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="DLSS-Indikator im Spiel" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="Zeigt im Spiel an, welche DLSS-Version und welches Preset laufen. Braucht Administratorrechte: Windows fragt nach. Gilt nach einem Neustart des Spiels."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <CheckBox x:Name="BackgroundSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Windows-Meldung bei neuer Version"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Windows-Meldung bei neuer Version" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="Prüft bei der Anmeldung und alle 6 Stunden. Bei „Nicht stören“ landet die Meldung im Benachrichtigungscenter. Im Spiel meldet OptiScaler neue Versionen selbst."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="Paketversionen" FontSize="14" FontWeight="SemiBold"/>
+            <TextBlock x:Name="LatestText" Text="Suche neueste Version" Foreground="{StaticResource Muted}" Margin="0,4,0,12" TextWrapping="Wrap"/>
+            <WrapPanel>
+              <Button Tag="github-f5" Style="{StaticResource Quiet}" Margin="0,0,8,0" ToolTip="github.com/janblade/OptiScaler-F5-DLSSNR-Multipass im Browser öffnen" AutomationProperties.Name="OptiScaler F5 auf GitHub">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                  <TextBlock Text="OptiScaler F5"/>
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel>
+              <Button Tag="model-pick" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Modell-Datei wählen…" VerticalAlignment="Top"
+                      ToolTip="Eine nvngx_dlssnr.dll wählen: die App prüft die Prüfsumme und legt eine bekannte Fassung in den Vorrat" AutomationProperties.Name="Modell-Datei wählen"/>
+              <StackPanel Margin="0,0,20,0">
+                <TextBlock Text="Modell-Datei für Neural Rendering" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="F5 braucht nvngx_dlssnr.dll. Die App lädt sie nicht: Sie kommt aus dem Vorrat, aus einem anderen Spiel der Liste oder aus einer Datei, die du hier wählst. Nur drei bekannte Fassungen zählen, erkannt an der Prüfsumme."/>
+              </StackPanel>
+            </DockPanel>
+            <TextBlock x:Name="ModelText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12" Text="Prüfe den Vorrat …"/>
+            <WrapPanel>
+              <Button Tag="dlssnr-guide" Style="{StaticResource Quiet}" ToolTip="Anleitung INSTALL-DLSSNR.md von F5 zur Modell-Datei nvngx_dlssnr.dll im Browser öffnen"
+                      AutomationProperties.Name="Anleitung zur Modell-Datei (F5)">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                  <TextBlock Text="Anleitung von F5"/>
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <Button Tag="open-home" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Datenordner öffnen" VerticalAlignment="Center"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Datenordner" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="Spieleliste, eigene Bilder, heruntergeladene Pakete, ReShade-Dateien und Fehlerprotokoll dieser App."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <Button Tag="remove-all" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="#FF8A80" Content="Alle Daten und Einträge entfernen…" VerticalAlignment="Center"
+                    AutomationProperties.Name="Alle Daten und Einträge entfernen"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="App entfernen" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="Die App ist eine einzelne exe und richtet nichts ein. Hier löschst du ihren Datenordner und ihre Einträge in Windows; die Spiele bleiben, wie sie sind."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="12" Margin="2,0,0,0"/>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Seite: ein Spiel (MainView.ShowGame), DataContext ist das Spiel; UserControl, damit UI-Automation die Seite als Element sieht -->
+    <UserControl x:Name="GamePage" Visibility="Collapsed" Focusable="False" IsTabStop="False">
+      <!-- zwei Spalten: links Cover, Name und Ordner; rechts die Felder „Status“ und „Erkannte Dateien“, Reiter und Inhalt.
+           Bei geringer Höhe (MainView, Seitenhöhe unter 560) entfallen linke Spalte und Felder, der Kopf zeigt kleines Cover, Name und Unterzeile in einer Zeile -->
+      <Grid x:Name="GameRoot" Margin="26,18,26,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid x:Name="GameHead" Grid.ColumnSpan="2" Margin="0,0,0,14">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="GameBack" Tag="game-back" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="12,5" FontSize="12" Margin="0,0,14,0"
+                  AutomationProperties.Name="Zurück" ToolTip="Zurück zur Spieleliste (Esc)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="0,1,8,0" VerticalAlignment="Center"/>
+              <TextBlock Text="Zurück"/>
+            </StackPanel>
+          </Button>
+          <!-- nur im kompakten Kopf: kleines Cover, Name und Unterzeile -->
+          <Grid x:Name="GameCover" Grid.Column="1" Width="30" Height="42" Margin="0,0,12,0" Visibility="Collapsed">
+            <Border CornerRadius="6" Background="{StaticResource Raised}"/>
+            <Border CornerRadius="6" Background="{Binding Cover}"/>
+          </Grid>
+          <DockPanel x:Name="GameTitle" Grid.Column="2" VerticalAlignment="Center" Visibility="Collapsed">
+            <TextBlock x:Name="GameName" DockPanel.Dock="Left" Text="{Binding Name}" ToolTip="{Binding NameTip}" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <!-- MainView.RefreshGame: Paket und Version · API -->
+            <!-- Schriftfarbe des Fensters statt Muted: die Zeile liegt ohne Glas auf der grünen Bahn, Muted hätte dort nur 2,7:1 -->
+            <TextBlock x:Name="GameSub" FontSize="12" Margin="12,2,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+          <!-- dieselbe Kapsel wie auf der Karte, auch nur, wenn etwas zu tun ist -->
+          <Button Grid.Column="3" Tag="pill" Content="{Binding PillText}" Background="{Binding PillBack}" Foreground="{Binding PillFore}" VerticalAlignment="Center"
+                  Padding="14,6" FontSize="12" Margin="16,0,0,0" IsEnabled="{Binding CanPill}" Visibility="{Binding PillVisibility}"
+                  ToolTip="{Binding PillHint}" AutomationProperties.Name="{Binding PillName}" Style="{StaticResource Solid}"/>
+        </Grid>
+        <!-- linke Spalte: gerahmtes Cover wie auf der Karte (7 px Innenabstand), darunter Name und Ordner -->
+        <StackPanel x:Name="GameSide" Grid.Row="1" Grid.RowSpan="3" Width="220" Margin="0,0,20,0">
+          <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="7">
+            <Grid Height="284">
+              <Border CornerRadius="9" Background="{StaticResource Raised}"/>
+              <TextBlock Text="&#xE7FC;" FontFamily="Segoe MDL2 Assets" FontSize="42" Foreground="#969BA1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Visibility="{Binding PlaceholderVisibility}"/>
+              <Border CornerRadius="9" Background="{Binding Cover}"/>
+            </Grid>
+          </Border>
+          <!-- Rauchglas unter Name und Ordner: die Spalte liegt links auf der grünen Bahn -->
+          <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="12" Padding="12,9,12,10" Margin="0,10,0,0">
+            <StackPanel>
+              <TextBlock Text="{Binding Name}" ToolTip="{Binding NameTip}" FontFamily="{StaticResource Display}" FontSize="18" FontWeight="SemiBold"
+                         TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="50"/>
+              <!-- bis zwei Zeilen: der Spielordner steht am Ende des Pfads -->
+              <TextBlock Text="{Binding Dir}" ToolTip="{Binding Dir}" Foreground="{StaticResource Sub}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <!-- MainView.RefreshGame füllt beide Felder -->
+        <Grid x:Name="GameFields" Grid.Row="1" Grid.Column="1" Margin="0,0,0,14">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="16,12,16,14">
+            <StackPanel>
+              <TextBlock Text="Status" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+              <Grid x:Name="StatusInfo">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="16,12,16,14">
+            <StackPanel>
+              <TextBlock Text="Erkannte Dateien" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+              <WrapPanel x:Name="FileMarks"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+        <!-- MainView.ShowGame setzt die Reiter, MainView.MarkGameTabs färbt den gewählten; zu schmal: sie scrollen waagerecht -->
+        <!-- Rauchglas wie die Kopfleiste der Liste: die Reiter liegen sonst auf der hellsten grünen Bahn -->
+        <Border Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="12" Padding="4">
+          <ScrollViewer x:Name="GameTabScroll" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="GameTabs" Orientation="Horizontal"/>
+          </ScrollViewer>
+        </Border>
+        <ScrollViewer x:Name="GameTabContent" Grid.Row="3" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,14,0,0">
+          <!-- MainView.FillGameTab setzt hier den Inhalt des gewählten Reiters ein -->
+          <StackPanel x:Name="GameTabHost" Margin="0,0,0,8"/>
+        </ScrollViewer>
+      </Grid>
+    </UserControl>
+
+    <!-- schmale Statuszeile auf beiden Seiten -->
+    <Border Grid.Row="1" Margin="26,6,26,0" Padding="0,8,0,10" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="140" Height="3" Margin="16,0,0,0" VerticalAlignment="Center" Background="{StaticResource Raised}" BorderThickness="0"
+                     Foreground="{StaticResource Green}" Value="100" Visibility="Hidden" AutomationProperties.Name="Fortschritt"/>
+        <!-- nur während ein Paket geladen wird: danach läuft schon das Setup im Spielordner, das lässt sich nicht sauber abbrechen -->
+        <Button x:Name="CancelButton" Tag="cancel-download" DockPanel.Dock="Right" Content="Abbrechen" Style="{StaticResource Quiet}" Padding="10,3" FontSize="12"
+                Margin="16,-4,0,-4" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.Name="Download abbrechen"/>
+        <Ellipse x:Name="StateDot" Width="7" Height="7" Fill="{StaticResource Green}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+        <TextBlock x:Name="StateText" Text="Bereit" FontSize="12" FontWeight="SemiBold" Margin="0,0,12,0" VerticalAlignment="Center"/>
+        <TextBlock x:Name="StatusLine" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="34" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,7 @@
+*.exe
+tests/out/
+app/Version.g.cs
+.claude/
+docs/
+.impeccable/
+Review-Empfehlungen.md
