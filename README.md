@@ -1,244 +1,266 @@
 # OptiScaler Hub
 
-OptiScaler, DLSS, FSR und XeSS je Spiel installieren und aktuell halten.
+Install OptiScaler and keep DLSS, FSR and XeSS up to date, game by game.
 
-OptiScaler Hub ist eine Windows-App für PC-Spieler, die [OptiScaler F5](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass)
-in ihren Spielen nutzen wollen, ohne Dateien von Hand in Spielordner zu kopieren. Du legst deine
-Spiele einmal in einer Liste an. Danach installierst und aktualisierst du F5 per Klick, bringst die
-DLSS-, FSR- und XeSS-Dateien der Spiele auf den neuesten Stand und stellst die DLSS-Presets im
-NVIDIA-Treiber ein. Bevor die App eine Datei im Spielordner ersetzt, sichert sie die alte, sodass
-du Änderungen am Spiel zurücknehmen kannst.
+OptiScaler Hub is a Windows app for PC gamers who want to use
+[OptiScaler F5](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass) in their games without
+copying files into game folders by hand. You add your games to a list once. After that you install
+and update F5 with one click, bring the DLSS, FSR and XeSS files of your games up to date, and set
+the DLSS presets in the NVIDIA driver. Before the app replaces a file in a game folder, it backs up
+the old one, so you can undo every change.
 
-Die Oberfläche gibt es auf Deutsch und Englisch. Beim ersten Start wählst du die Sprache, ändern
-kannst du sie später in den Einstellungen (gilt ab dem nächsten Start).
+The interface is available in English and German. You pick the language on first start and can
+change it later in Settings (it applies from the next start).
 
-Kein Fork: Die App enthält keinen Code von OptiScaler F5. Sie lädt dessen offizielle Releases und
-installiert sie. Alle Rechte am Paket liegen bei seinen Autoren, siehe [Quellen](#quellen).
+Not a fork: the app contains no code from OptiScaler F5. It downloads F5's official releases and
+installs them. All rights to the package belong to its authors, see [Sources](#sources).
 
-## Voraussetzungen
+## Requirements
 
-- Windows 10 ab Version 1903 oder Windows 11, jeweils 64 Bit. Das nötige .NET Framework 4.8 ist
-  dort schon enthalten. Entwickelt und getestet unter Windows 11.
-- Keine Administratorrechte, außer für den DLSS-Indikator (siehe [Administratorrechte](#administratorrechte)).
-- Für Treiber-Presets, DLSS-Indikator und Modell-Datei eine NVIDIA-Grafikkarte. Die übrigen
-  Funktionen der App setzen keine bestimmte Grafikkarte voraus.
+- Windows 10 version 1903 or later, or Windows 11, 64-bit. The required .NET Framework 4.8 is
+  already part of these systems.
+- No administrator rights, except for the DLSS indicator (see [Administrator rights](#administrator-rights)).
+- For driver presets and the DLSS indicator, an NVIDIA graphics card. The app picks the model file
+  for Neural Rendering automatically only on an RTX 20 to 50 card. Everything else works with any
+  graphics card.
 
-## Download und Start
+## Download and first start
 
-1. `OptiScaler-Hub.exe` aus den [Releases](../../releases) laden.
-2. Die exe in einen beliebigen Ordner legen und starten. Es gibt kein Setup: Die App läuft aus
-   jedem Ordner, kopiert sich nicht und legt weder einen Startmenü-Eintrag noch einen Eintrag
-   unter „Apps“ an.
-3. Spiele hinzufügen: Bei jedem Start sucht die App installierte Spiele mit DLSS, FSR oder XeSS aus
-   Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen eigenen
-   Bibliotheksordnern und nimmt neue in die Liste auf; aus der Liste entfernte Spiele bleiben draußen.
-   „Spiele suchen“ in den Einstellungen startet dieselbe Suche von Hand. Einzelne Spiele nimmst du mit „Spiel hinzufügen“ (Plus-Symbol oben) auf,
-   indem du ihre EXE auswählst.
-4. Auf der Karte eines Spiels „Installieren“ wählen. Die App schlägt Grafik-Schnittstelle und
-   DLL-Namen vor, du kannst beides ändern.
+1. Download `OptiScaler-Hub.exe` from the [Releases](../../releases).
+2. Put the exe in any folder and start it. There is no setup: the app runs from any folder, does
+   not copy itself, and creates no Start menu entry and no entry under "Apps".
+3. Choose your language. On every start the app looks for installed games with DLSS, FSR or XeSS
+   in Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox and your own library folders and
+   adds new ones to the list. Games you removed from the list stay out. "Find games" in Settings
+   runs the same search by hand. To add a single game, use "Add game" (the plus icon at the top)
+   and select its EXE.
+4. On a game's card, choose "Install". The app suggests the graphics API and the DLL name; you can
+   change both.
 
-Die exe ist nicht signiert, deshalb warnt Windows SmartScreen beim ersten Start. Ob die Datei
-unverändert ist, prüfst du mit der Datei `OptiScaler-Hub.exe.sha256` aus demselben Release:
+The exe is not signed, so Windows SmartScreen warns on first start. To check that the file is
+unchanged, compare it with `OptiScaler-Hub.exe.sha256` from the same release:
 
 ```
 Get-FileHash .\OptiScaler-Hub.exe -Algorithm SHA256
 ```
 
-Der angezeigte Hash muss dem Wert in der `.sha256`-Datei entsprechen.
+The hash shown must match the value in the `.sha256` file (PowerShell prints it in upper case, the
+file holds it in lower case).
 
-## Was die App kann
+## What the app does
 
-### OptiScaler F5 installieren, aktualisieren und entfernen
+### Install, update and remove OptiScaler F5
 
-Du wählst die Grafik-Schnittstelle (DX12, DX11 oder Vulkan) und den Namen der Proxy-DLL, unter dem
-das Spiel OptiScaler lädt. Bei einem Update übernimmt die App die Werte, die du selbst in der
-`OptiScaler.ini` geändert hast. Unter „Vorherige Version installieren“ kommst du auf das ältere
-Release zurück, falls ein neues Probleme macht. Frame Generation stellst du auf der Spielseite im
-Reiter OptiScaler ein; die App zeigt dort die erkannten Werte und eine Empfehlung.
+You choose the graphics API (DX12, DX11 or Vulkan) and the name of the proxy DLL under which the
+game loads OptiScaler. On an update the app keeps the values you changed yourself in
+`OptiScaler.ini`. "Install previous version" takes you back to an older release (from the last 10)
+if a new one causes problems. Frame Generation is set on the game page, tab OptiScaler; the app
+shows the detected values there together with a recommendation.
 
-### Fremde Installationen erkennen und entfernen
+### Detect and remove third-party installations
 
-Die App erkennt Installationen, die nicht von ihr stammen, etwa OptiScaler, das von Hand oder mit
-einem anderen Werkzeug installiert wurde. Sie findet es unter jedem der üblichen Proxy-Namen, als
-`OptiScaler.asi` oder als altes `nvngx.dll`. Die Spielkarte zeigt dann „Fremde Installation“.
+The app detects installations it did not make itself, for example OptiScaler installed by hand or
+with another tool. It finds them under any of the usual proxy names, as `OptiScaler.asi` or as an
+old `nvngx.dll`. The game card then shows "Third-party installation".
 
-„Deinstallieren“ entfernt eine solche Installation und sichert dabei ihre Dateien (auch eine
-`OptiScaler.ini`) nach `.optiscaler-hub-backups\<Zeit>\altbestand` im Spielordner. Gelöscht wird nichts, und den
-Uninstaller des fremden Werkzeugs startet die App nie; sie lädt keines dieser Werkzeuge herunter
-und führt nichts davon aus. Eine F5-Installation räumt eine fremde
-Installation vorher auf dieselbe Weise beiseite. Welche Datei zu einer Mod gehört, liest die App aus
-der Versionsinfo; spieleigene DLLs wie das `dbghelp.dll` von Windows bleiben deshalb liegen.
+"Uninstall" removes such an installation and backs up its files (including an `OptiScaler.ini`) to
+`.optiscaler-hub-backups\<time>\altbestand` in the game folder. Nothing is deleted, and the app never
+starts the uninstaller of the other tool; it downloads none of these tools and runs nothing from
+them. An F5 install moves a third-party installation aside in the same way first. The app reads a
+DLL's version info to decide whether it belongs to a mod, so game DLLs such as the Windows
+`dbghelp.dll` stay where they are.
 
-### Modell-Datei für Neural Rendering
+### Model file for Neural Rendering
 
-F5 braucht für Neural Rendering die Datei `nvngx_dlssnr.dll`. Die App lädt sie nie herunter und
-liefert sie nicht mit. Du bekommst sie im [Discord von RenoDX](https://discord.com/invite/renodx).
-Welche Fassung zu deiner Grafikkarte passt, steht in der Anleitung von F5:
+F5 needs the file `nvngx_dlssnr.dll` for Neural Rendering. The app never downloads it and does not
+ship it. You can get it in the [RenoDX Discord](https://discord.com/invite/renodx). Which version fits
+your graphics card is explained in F5's guide:
 [INSTALL-DLSSNR.md](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass/blob/main/INSTALL-DLSSNR.md)
-(beides auch in den Einstellungen verlinkt). In den Einstellungen wählst du die Datei unter
-„Modell-Datei wählen…“ aus.
+(both are linked in Settings). In Settings, select the file with "Choose model file…".
 
-Die App nimmt nur drei bekannte Fassungen an und erkennt sie allein an der SHA-256:
+The app accepts only three known versions and identifies them by their SHA-256 (for 310.9.16 it
+checks the file size first):
 
-- `310.8-nvidia`: das NVIDIA-Original 310.8, für RTX 50.
-- `310.8-mod`: eine veränderte 310.8, für RTX 20, 30 und 40.
-- `310.9.16`: Ersatz für alle drei Reihen, wenn die passende Fassung fehlt.
+- `310.8-nvidia`: the NVIDIA original 310.8, for RTX 50.
+- `310.8-mod`: a modified 310.8, for RTX 20, 30 and 40.
+- `310.9.16`: a fallback for all three series when the matching version is missing.
 
-Gewählte Dateien landen in einem Vorrat im Datenordner (`modell\<Kennung>\`), aber nur, wenn die
-Prüfsumme nach dem Kopieren noch stimmt. Bei jeder F5-Installation holt die App die Fassung, die zu
-deiner Grafikkarte passt, aus dem Vorrat oder aus einem anderen Spiel deiner Liste. Erkennt sie die
-Grafikkarte nicht, nimmt sie die zuletzt gewählte Fassung. Eine Modell-Datei, die schon im
-Spielordner liegt, ersetzt sie nie. Vor der Deinstallation von F5 kommt eine bekannte Fassung in den
-Vorrat, falls sie dort noch fehlt.
+Selected files go into a model store in the data folder (`modell\<id>\`), but only if the checksum
+still matches after copying. On every F5 install the app takes the version that fits your graphics
+card from the model store or from another game in your list. If it does not recognise the graphics
+card, it uses the version you selected last. A model file already in the game folder is never
+replaced. Before F5 is uninstalled, a known version is copied into the model store if it is not
+there yet.
 
-Die Prüfsumme sagt nur, dass es eine der drei bekannten Fassungen ist, nicht, wer sie erstellt hat.
-Die veränderte Fassung trägt keine gültige NVIDIA-Signatur.
+The checksum only tells you that the file is one of the three known versions, not who made it.
+According to F5's guide, the modified version has no valid NVIDIA signature.
 
-### DLSS-, FSR- und XeSS-Dateien aktualisieren
+### Update DLSS, FSR and XeSS files
 
-Die App bringt die DLSS-, Streamline-, XeSS-, FSR- und DirectStorage-DLLs eines Spiels oder aller
-Spiele mit einem Klick auf die neueste Version. Jede ersetzte Datei wird gesichert und lässt sich
-pro Spiel zurückholen. In einen Spielordner kommen nur Dateien mit gültiger Signatur des Herstellers
-(NVIDIA, Intel, AMD, Microsoft). Spiele auf der Sperrliste (Anti-Cheat) und Spiele, die du selbst
-ausschließt, überspringt die App.
+The app brings the DLSS, Streamline, XeSS, FSR and DirectStorage DLLs of one game or of all games to
+the versions in the DLL list of DLSS Updater
+([Recol/DLSS-Updater-DLLs](https://github.com/Recol/DLSS-Updater-DLLs)). Before replacing anything
+it shows every file with its old and new version for you to confirm. Every replaced file is backed
+up and can be restored per game. Only files with a valid signature from the vendor (NVIDIA, Intel,
+AMD, Microsoft) go into a game folder; `nvngx_dlssnr.dll` is never offered as an update.
+
+Games on the block list of DLSS Updater and games you exclude yourself are skipped. Games with
+anti-cheat (for example Easy Anti-Cheat or BattlEye) are skipped when you update all games; a single
+game with anti-cheat is updated only after a confirmation. Without a loaded block list (no network)
+the app replaces nothing.
 
 ### ReShade
 
-Die App erkennt ReShade, aktualisiert es und holt es auf Wunsch zurück. Das Setup von reshade.me
-benutzt sie nur, wenn es unverändert ist und das ReShade-Zertifikat trägt, geprüft am Fingerabdruck,
-den reshade.me veröffentlicht. Die Effektpakete aus der offiziellen ReShade-Liste kommen von ihren
-Autoren auf github.com und haben keine Prüfsumme.
+The app detects ReShade, updates it in games where it installed OptiScaler, and on request moves it
+to a backup and brings it back from there. It uses the setup from reshade.me only if the setup is
+unchanged and carries the ReShade certificate, checked against the thumbprint published on
+reshade.me. The effect packs from the official ReShade list come from their authors on github.com
+and have no checksum; the app downloads them again at most every 7 days.
 
-### DLSS-Presets und DLSS-Indikator
+### DLSS presets and DLSS indicator
 
-Mit einer NVIDIA-Karte setzt die App die Presets für Super Resolution, Ray Reconstruction und Frame
-Generation im Treiber, entweder für alle Spiele (Einstellungen) oder für ein einzelnes Spiel
-(Spielseite, Reiter Treiber; die exe wird vorgeschlagen und lässt sich ändern). Diese Presets wirken
-auf jedes DLSS-Spiel, auch ohne OptiScaler. Das Preset im Reiter OptiScaler gilt dagegen nur für
-OptiScaler. Ohne Oberfläche liest `OptiScaler-Hub.exe --nv-read [exe]` die gesetzten Presets
-aus, ohne etwas zu ändern. Den DLSS-Indikator, der im Spiel die aktive DLSS-Version einblendet, schaltest du in den
-Einstellungen an und aus.
+With an NVIDIA card the app sets the presets for Super Resolution, Ray Reconstruction and Frame
+Generation in the driver, either for all games (Settings) or for a single game (game page, tab
+Driver; the exe is suggested and can be changed). The driver applies these presets to DLSS games
+without OptiScaler too. The preset in the OptiScaler tab, by contrast, only applies to OptiScaler.
+Without a window, `OptiScaler-Hub.exe --nv-read [exe]` prints the presets that are set without
+changing anything (its output is in German). The DLSS indicator, which shows the active DLSS version
+in the game, is switched on and off in Settings.
 
-### Hintergrundprüfung
+### Background check
 
-Auf Wunsch sieht die App im Hintergrund nach neuen Versionen und zeigt dann eine Windows-Meldung.
-Der Schalter dafür steht in den Einstellungen und ist anfangs aus. Details unter
-[Netzwerk und Daten](#netzwerk-und-daten).
+If you want, the app checks for new OptiScaler versions and new DLSS files in the background and
+shows a Windows notification when one of your games is affected. The switch is in Settings and is
+off by default. Details under [Network and data](#network-and-data).
 
-## Netzwerk und Daten
+## Network and data
 
-Die App hat keinen eigenen Server, kein Konto, keine Telemetrie und keine Absturzberichte, der Autor
-erhält also keine Daten. Alle Abrufe gehen direkt von deinem PC an die folgenden Dienste, und wie bei
-jedem Abruf sieht jeder dieser Dienste deine IP-Adresse.
+The app has no server of its own, no account, no telemetry and no crash reports, so the author
+receives no data. All requests go directly from your PC to the services below, and like every
+request, each of these services sees your IP address.
 
-| Wann | Wohin | Was wird übertragen |
+| When | Where | What is sent |
 |---|---|---|
-| Start und jede Update-Prüfung | `api.github.com`, `raw.githubusercontent.com` | nichts über dich: neueste Releases, DLL-Liste, Sperrliste |
-| Start | `reshade.me` | nichts über dich: neueste ReShade-Version |
-| Start, Hinzufügen eines Spiels, „Bilder neu zuordnen“ (je Spiel ohne Steam-Nummer) | `store.steampowered.com` | der Name des Spiels, um Steam-Nummer und Cover zu finden |
-| Start, je Spiel ohne Cover | `cdn.cloudflare.steamstatic.com` | die Steam-Nummer des Spiels |
-| Dialog zur Steam-Zuordnung eines Spiels | `store.steampowered.com` | der vorbelegte Spielname und was du ins Suchfeld tippst |
-| Installieren, Aktualisieren | `github.com`, `raw.githubusercontent.com`, `reshade.me` und die Download-Server, auf die GitHub weiterleitet | nichts über dich: Pakete, DLLs, ReShade, Effektpakete |
-| Klick auf einen GitHub-Link | `github.com` (im Browser) | nichts über dich |
-| Klick auf „Discord von RenoDX“ | `discord.com` (im Browser) | nichts über dich |
-| Klick auf „Auf Deutsch übersetzen“ | `translate.google.com` (im Browser) | der Text der Release-Notizen |
+| Start and every update check | `api.github.com`, `raw.githubusercontent.com` | nothing about you: latest releases, DLL list, block list |
+| Start and every update check | `reshade.me` | nothing about you: latest ReShade version |
+| Once per game folder outside Steam (start, adding a game), and "Reassign cover images" | `store.steampowered.com` | the game's name, to find its Steam ID and cover |
+| Start, per game without a cover | `cdn.cloudflare.steamstatic.com` | the game's Steam ID |
+| Dialog for matching a game to Steam | `store.steampowered.com` | the prefilled game name and what you type in the search box |
+| Install, update | `github.com`, `raw.githubusercontent.com`, `reshade.me` and the download servers GitHub redirects to | nothing about you: packages, DLLs, ReShade setup, effect packs |
+| Clicking a GitHub link | `github.com` (in your browser) | nothing about you |
+| Clicking "RenoDX Discord" | `discord.com` (in your browser) | nothing about you |
+| Clicking "Auf Deutsch übersetzen" (German interface only) | `translate.google.com` (in your browser) | the text of the release notes |
 
-Steam erfährt also, welche Spiele ohne Steam-Nummer in deiner Liste stehen.
+So Steam learns which games without a Steam ID are in your list.
 
-Die Hintergrundprüfung legt eine geplante Windows-Aufgabe für dein Benutzerkonto an. Sie läuft bei
-der Anmeldung und alle 6 Stunden ohne Administratorrechte, fragt GitHub ab und zeigt höchstens eine
-Windows-Meldung. Dazu kommt das Protokoll `optiscaler-hub:`, damit ein Klick auf die Meldung die App
-öffnet. Die Aufgabe zeigt auf die exe, die gerade läuft. Verschiebst du die exe, stellt der nächste
-Start die Aufgabe um. Schaltest du die Prüfung aus, entfernt die App Aufgabe und Protokoll wieder.
+The background check creates a scheduled Windows task for your user account. It runs at sign-in and
+every 6 hours without administrator rights and only with a network connection, queries GitHub and
+shows at most two Windows notifications: one for a new OptiScaler version, one for new DLSS files.
+For this the app also registers the protocol `optiscaler-hub:`, so clicking a notification opens the
+app. The task points to the exe that is currently running. If you move the exe, the next start
+updates the task. If you switch the check off, the app removes the task and the protocol again.
 
-Spieleliste, Cover, Paket- und DLL-Cache liegen in `%LOCALAPPDATA%\OptiScaler-Hub`. Die Dateien
-`state.json` und `log.txt` dort enthalten Pfade zu deinen Spielordnern und damit oft deinen
-Windows-Benutzernamen. Sie verlassen den PC nicht. Sieh sie durch, bevor du sie in einem
-Fehlerbericht teilst.
+The game list, covers, the package, DLL and ReShade cache and the model store are in
+`%LOCALAPPDATA%\OptiScaler-Hub`. The files `state.json` and `log.txt` there contain paths to your
+game folders and therefore often your Windows user name. They never leave your PC. Look through them
+before you share them in a bug report.
 
-## App entfernen
+## Removing the app
 
-„Alle Daten und Einträge entfernen…“ in den Einstellungen (oder `OptiScaler-Hub.exe --uninstall-app`)
-löscht die geplante Aufgabe, die Registry-Einträge und die Dateien der App im Datenordner
-(Spieleliste, Caches, Vorrat der Modell-Datei). Fremde Dateien im Datenordner bleiben samt Ordner,
-deine Spiele bleiben samt Mods und Sicherungen, wie sie sind. Liegt die exe außerhalb des
-Datenordners, löschst du sie danach selbst.
+"Remove all data and entries…" in Settings (or `OptiScaler-Hub.exe --uninstall-app`) deletes the
+scheduled task, the app's registry entries and the app's files in the data folder (game list,
+caches, model store). Other files in the data folder stay, together with their folders. Your games
+stay as they are, with their mods and backups. If the exe is outside the data folder, delete it
+yourself afterwards.
 
-Treiber-Presets und DLSS-Indikator setzt das nicht zurück. Stell sie vorher in den Einstellungen auf
-Standard. Ein mit der App installiertes OptiScaler entfernst du vorher je Spiel mit
-„Deinstallieren“.
+This does not reset driver presets or the DLSS indicator; set them back to default in Settings
+first. Uninstall OptiScaler from each game with "Uninstall" before that if you installed it with
+the app.
 
-## Administratorrechte
+## Administrator rights
 
-Die App läuft ohne Administratorrechte. Nur der DLSS-Indikator braucht sie, weil der Wert
-`ShowDlssIndicator` unter `HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore` liegt. Beim Umschalten
-startet die App sich deshalb einmal erhöht mit `--dlss-indicator on|off`, und Windows fragt nach. Die
-Treiber-Presets schreibt die App ohne Erhöhung über `nvapi64.dll`; scheitert das, nennt sie den Fehler.
+The app runs without administrator rights. Only the DLSS indicator needs them, because the value
+`ShowDlssIndicator` is under `HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore`. When you toggle it,
+the app restarts itself once elevated with `--dlss-indicator on|off`, and Windows asks for
+permission. The app writes driver presets without elevation through `nvapi64.dll`; if that fails, it
+reports the error.
 
-## Für Entwickler
+## For developers
 
-### Bauen
+### Building
 
-Du brauchst kein .NET SDK und kein NuGet, der C#-Compiler aus .NET Framework 4 reicht:
+No .NET SDK or NuGet is needed; the C# compiler that ships with the .NET Framework 4 in Windows is
+enough:
 
 ```
 cd app
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Das Skript baut `OptiScaler-Hub.exe` im Hauptordner und führt danach den Selbsttest aus
-(`OptiScaler-Hub.exe --selftest`, Ausgabe „Selbsttest OK“). Mit `-Version X.Y.Z` setzt es die
-Programmversion (Vorgabe `0.0.0`). Ein Release baut der Workflow `.github/workflows/release.yml`,
-sobald ein Tag `vX.Y.Z` gepusht wird. Die App ist in C# mit WPF geschrieben.
+The script builds an x64 `OptiScaler-Hub.exe` in the main folder, regenerates `app\icon.ico` and the
+version file `app\Version.g.cs` (ignored by git), and then runs the self-test
+(`OptiScaler-Hub.exe --selftest`, output "Selbsttest OK") with its own temporary data folder.
+`-Version X.Y.Z` sets the program version (default `0.0.0`). A release is built by the workflow
+`.github/workflows/release.yml` as soon as a tag `vX.Y.Z` is pushed; it publishes the exe together
+with `OptiScaler-Hub.exe.sha256`. The app is written in C# with WPF.
+
+User-visible texts are bilingual through `Lang.T("German", "English")` in `app/Lang.cs`; the fixed
+texts of `app/Main.xaml` are translated through the dictionary in `app/Lang.Xaml.cs`, and the
+self-test checks that it is complete.
 
 ### Tests
 
-Beide Skripte starten die App nur mit `OSHUB_HOME` auf einem Temp-Ordner und fassen keine echten
-Spielordner an. Mit der Umgebungsvariable `OSHUB_HOME` nutzt die App allgemein diesen Ordner statt
-`%LOCALAPPDATA%\OptiScaler-Hub`.
+With the environment variable `OSHUB_HOME` the app uses that folder instead of
+`%LOCALAPPDATA%\OptiScaler-Hub`, leaves the scheduled task alone and does not show the language
+dialog (`OSHUB_LANG=en` selects English, otherwise German). The test scripts start the app only with
+`OSHUB_HOME` pointing to a temp folder and change no real game folders.
 
-- `tests\regress.ps1`: Regression über die Kommandozeile mit echten Paketen in Wegwerf-Ordnern
-  (Installieren, Update, fremde Installationen, DLL-Updates, Zurückholen). Ein Lauf braucht rund 8
-  der 60 GitHub-API-Abfragen, die ohne Anmeldung pro Stunde erlaubt sind.
-- `tests\shots.ps1`: Rauchtest der Oberfläche über UI-Automation, speichert Screenshots nach `tests\out`.
+- `tests\regress.ps1`: command-line regression with real packages in throwaway folders (install,
+  update, third-party installations, DLL updates, restore, game search). By its own estimate a run
+  needs about 8 of the 60 GitHub API requests allowed per hour without sign-in.
+- `tests\shots.ps1`: UI smoke test through UI Automation; reads the real game list without changing
+  it and saves screenshots to `tests\out`.
+- `tests\dllshots.ps1`: UI test of the DLL update dialogs with temporary games, screenshots to
+  `tests\out`.
+- `tests\nvread.ps1`: reads values from the NVIDIA base profile; does not start the app.
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\regress.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\shots.ps1
 ```
 
-## Quellen
+## Sources
 
 - [janblade/OptiScaler-F5-DLSSNR-Multipass](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass) (GPL-3.0):
-  OptiScaler F5, Releases über die GitHub-API, und die Anleitung zur Modell-Datei.
-- [optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler) (GPL-3.0): OptiScaler, auf dem F5 aufbaut.
-- [Recol/DLSS-Updater-DLLs](https://github.com/Recol/DLSS-Updater-DLLs): Versionsliste (`manifest.json`)
-  und die Herstellerdateien für die DLL-Updates.
-- [Recol/DLSS-Updater-Whitelist](https://github.com/Recol/DLSS-Updater-Whitelist): Sperrliste
-  (`whitelist.csv`) der Spiele, deren DLLs nicht getauscht werden.
-- [reshade.me](https://reshade.me) (ReShade, BSD 3-Clause, Patrick Mours): neueste ReShade-Version.
-  Die Effektpakete stammen aus der offiziellen Liste
-  [crosire/reshade-shaders](https://github.com/crosire/reshade-shaders/tree/list); jedes Paket
-  hat seinen eigenen Autor und seine eigene Lizenz.
-- Steam (Valve): Spielnamen und Cover aus dem Steam-Shop, nur zur Anzeige auf deinem PC.
+  OptiScaler F5, its releases through the GitHub API, and the guide to the model file.
+- [optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler) (GPL-3.0): OptiScaler, which F5 is based on.
+- [Recol/DLSS-Updater-DLLs](https://github.com/Recol/DLSS-Updater-DLLs): version list (`manifest.json`)
+  and the vendor files for the DLL updates.
+- [Recol/DLSS-Updater-Whitelist](https://github.com/Recol/DLSS-Updater-Whitelist): block list
+  (`whitelist.csv`) of games whose DLLs are not replaced.
+- [reshade.me](https://reshade.me) (ReShade, BSD 3-Clause, Patrick Mours): latest ReShade version and
+  the ReShade setup, whose certificate the app checks. The effect packs come from the official list
+  [crosire/reshade-shaders](https://github.com/crosire/reshade-shaders/tree/list); each pack has its
+  own author and licence.
+- [RenoDX Discord](https://discord.com/invite/renodx): only linked, the app fetches nothing from it.
+- Steam (Valve): game names and covers from the Steam store, only for display on your PC.
 
-Aus [Recol/DLSS-Updater](https://github.com/Recol/DLSS-Updater) (AGPL-3.0) wurde kein Code
-übernommen. Die App liest nur die öffentliche Versionsliste und die Sperrliste und lädt die
-Herstellerdateien; ob eine Datei echt ist, prüft sie selbst über die Windows-Signaturprüfung. Wie
-Treiber-Presets und DLSS-Indikator funktionieren (NVAPI-Funktionsnummern, Setting-IDs und Werte,
-Registry-Schlüssel), stammt aus einer Analyse von DLSS Updater; übernommen wurde nur dieses Wissen.
+No code was taken from [Recol/DLSS-Updater](https://github.com/Recol/DLSS-Updater) (AGPL-3.0). The
+app only reads the public version list and block list and downloads the vendor files; it checks
+whether a file is genuine itself, through Windows signature verification. How driver presets and the
+DLSS indicator work (NVAPI function IDs, setting IDs and values, registry keys) comes from an
+analysis of DLSS Updater; only this knowledge was used.
 
-## Lizenz und Marken
+## Licence and trademarks
 
-Der Quelltext dieser App steht unter der [MIT-Lizenz](LICENSE). Das gilt nur für die App selbst.
-Die Pakete, DLLs, Shader und Cover, die sie auf deinen PC lädt, sind nicht Teil dieses Repos und
-bleiben unter den Bedingungen ihrer Autoren und Hersteller. Das Hintergrundbild der App wurde mit
-ChatGPT erzeugt (siehe `app/hintergrund.png.txt`).
+The source code of this app is under the [MIT licence](LICENSE). This applies only to the app
+itself. The packages, DLLs, shaders and covers it downloads to your PC are not part of this
+repository and remain under the terms of their authors and vendors. The app's background image was
+generated with ChatGPT (see `app/hintergrund.png.txt`).
 
-OptiScaler Hub ist ein nicht kommerzielles Hobbyprojekt. Es steht in keiner Verbindung zu NVIDIA,
-AMD, Intel, Microsoft oder Valve und wird von ihnen weder unterstützt noch geprüft. DLSS, FSR, XeSS,
-DirectStorage, Steam und die übrigen Produktnamen sind Marken ihrer Inhaber und dienen hier nur der
-Beschreibung.
+OptiScaler Hub is a non-commercial hobby project. It is not affiliated with, endorsed or reviewed by
+NVIDIA, AMD, Intel, Microsoft or Valve. DLSS, FSR, XeSS, DirectStorage, Steam and the other product
+names are trademarks of their owners and are used here only for description.
 
-Benutzung auf eigene Gefahr: Die App tauscht DLLs in Spielordnern. In Spielen mit Anti-Cheat kann
-das zu einer Sperre führen, und die Sperrliste deckt nicht jedes Spiel ab.
+Use at your own risk: the app replaces DLLs in game folders. In games with anti-cheat this can lead
+to a ban, and the block list does not cover every game.
