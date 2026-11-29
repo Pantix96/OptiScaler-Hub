@@ -35,6 +35,8 @@ class State
     public Dictionary<string, string> storeNames = new Dictionary<string, string>(); // Spielordner -> Steam-Name zur Nummer in appids
     public Dictionary<string, string> launcherNames = new Dictionary<string, string>(); // Spielordner -> Name aus dem Launcher, gilt vor dem Ordnernamen
     public Dictionary<string, string> exes = new Dictionary<string, string>(); // Spielordner -> gewählte exe für das DLSS-Preset im Treiber
+    public Dictionary<string, string> noUpscaler = new Dictionary<string, string>(); // Steam-Ordner ohne Upscaler -> buildid beim Prüfen: die Suche bei jedem Start prüft sie erst nach einem Spiel-Update wieder
+    public string lang; // Sprache der Oberfläche: "de", "en" oder null (noch nicht gewählt, Lang.Saved)
     [ScriptIgnore] public string warning; // Hinweis von LoadState, wird nicht gespeichert
 }
 
@@ -120,9 +122,11 @@ static partial class Core
         Asset = new Regex(@"^(?!Optional-).*optiscaler.*\.zip$", RegexOptions.IgnoreCase)
     };
     public static readonly Source[] Sources = { F5 };
-    public const string DlssnrMissing = "nvngx_dlssnr.dll fehlt";
-    public const string IniCheck = "bitte prüfen (Änderungen des letzten Updates)";
+    // angezeigt und per Contains verglichen (App.NoteBrush): als Eigenschaft, damit beide Seiten dieselbe Sprache haben
+    public static string DlssnrMissing { get { return Lang.T("nvngx_dlssnr.dll fehlt", "nvngx_dlssnr.dll is missing"); } }
+    public static string IniCheck { get { return Lang.T("bitte prüfen (Änderungen des letzten Updates)", "please check (what's new in the last update)"); } }
     public static readonly string DlssnrGuide = F5.Url + "/blob/main/INSTALL-DLSSNR.md";
+    public const string RenoDxDiscord = "https://discord.com/invite/renodx"; // dort teilt die Community die Modell-Datei; die App lädt sie nicht
     public static readonly string[] Apis = { "DX12", "DX11", "Vulkan" };
     const string Manifest = ".optiscaler-f5.manifest";
     // Namen, unter denen Windows bzw. das Spiel OptiScaler lädt (Liste aus dem F5-Setup-Skript).
@@ -179,8 +183,8 @@ static partial class Core
         if (s == null)
         {
             s = ReadState(StateFile + ".bak");
-            string warning = s != null ? "Spieleliste war beschädigt, die letzte Sicherung wurde geladen."
-                : "Spieleliste war beschädigt und wurde als state.json.defekt aufgehoben. Die Liste beginnt leer.";
+            string warning = s != null ? Lang.T("Spieleliste war beschädigt, die letzte Sicherung wurde geladen.", "The game list was damaged, the last backup was loaded.")
+                : Lang.T("Spieleliste war beschädigt und wurde als state.json.defekt aufgehoben. Die Liste beginnt leer.", "The game list was damaged and was kept as state.json.defekt. The list starts empty.");
             if (s == null)
             {
                 s = new State();
@@ -203,6 +207,7 @@ static partial class Core
         if (s.storeNames == null) s.storeNames = new Dictionary<string, string>();
         if (s.launcherNames == null) s.launcherNames = new Dictionary<string, string>();
         if (s.exes == null) s.exes = new Dictionary<string, string>();
+        if (s.noUpscaler == null) s.noUpscaler = new Dictionary<string, string>();
         return s;
     }
 
@@ -227,9 +232,9 @@ static partial class Core
             string ship = shipping ? null : Walk(path, "*-Shipping.exe", 4).FirstOrDefault(f => f.IndexOf(@"\Engine\", StringComparison.OrdinalIgnoreCase) < 0);
             if (ship != null) path = Path.GetDirectoryName(ship);
         }
-        if (!Directory.Exists(path)) throw new Exception("Ordner nicht gefunden: " + path);
+        if (!Directory.Exists(path)) throw new Exception(Lang.T("Ordner nicht gefunden: {0}", "Folder not found: {0}", path));
         if (!Directory.EnumerateFiles(path, "*.exe").Any())
-            throw new Exception("Keine EXE in " + path + ". Es muss der Ordner mit der Spiel-EXE sein.");
+            throw new Exception(Lang.T("Keine EXE in {0}. Es muss der Ordner mit der Spiel-EXE sein.", "No EXE in {0}. It must be the folder with the game EXE.", path));
         if (!s.games.Contains(path, StringComparer.OrdinalIgnoreCase)) s.games.Add(path);
         return path;
     }
@@ -494,11 +499,11 @@ static partial class Core
         {
             var age = nowUtc - r.Published;
             if (age < TimeSpan.Zero) age = TimeSpan.Zero;
-            string ago = age.TotalHours < 1 ? "vor " + Math.Max(1, (int)age.TotalMinutes) + " Min."
-                : age.TotalDays < 1 ? "vor " + (int)age.TotalHours + " Std."
-                : age.TotalDays < 2 ? "vor 1 Tag"
-                : age.TotalDays < 7 ? "vor " + (int)age.TotalDays + " Tagen" : null;
-            parts.Add(ago ?? r.Published.ToLocalTime().ToString("dd.MM.", CultureInfo.InvariantCulture));
+            string ago = age.TotalHours < 1 ? Lang.T("vor {0} Min.", "{0} min ago", Math.Max(1, (int)age.TotalMinutes))
+                : age.TotalDays < 1 ? Lang.T("vor {0} Std.", "{0} h ago", (int)age.TotalHours)
+                : age.TotalDays < 2 ? Lang.T("vor 1 Tag", "1 day ago")
+                : age.TotalDays < 7 ? Lang.T("vor {0} Tagen", "{0} days ago", (int)age.TotalDays) : null;
+            parts.Add(ago ?? r.Published.ToLocalTime().ToString(Lang.T("dd.MM.", "MM/dd"), CultureInfo.InvariantCulture));
         }
         if (r.Size > 0) parts.Add(Math.Max(1, Math.Round(r.Size / 1048576.0)) + " MB"); // geschütztes Leerzeichen: kein Umbruch vor MB
         return string.Join(" · ", parts);
@@ -529,8 +534,8 @@ static partial class Core
     {
         Release r = ParseRelease(src, GitHub<Dictionary<string, object>>(src.Repo + "/releases/latest"));
         // ohne Version wären Statusanzeige und Versionsprüfung nach der Installation falsch
-        if (r.Version == null) throw new Exception("Versionsnummer im Tag nicht erkannt: " + r.Tag);
-        if (r.Url == null) throw new Exception(src.Name + " " + r.Tag + " enthält kein passendes Paket.");
+        if (r.Version == null) throw new Exception(Lang.T("Versionsnummer im Tag nicht erkannt: {0}", "Version number not recognized in tag: {0}", r.Tag));
+        if (r.Url == null) throw new Exception(Lang.T("{0} {1} enthält kein passendes Paket.", "{0} {1} has no matching package.", src.Name, r.Tag));
         return r;
     }
 
@@ -917,7 +922,9 @@ static partial class Core
             });
             if (outdated > 0)
             {
-                ShowToast("Neue Version verfügbar", (outdated == 1 ? "1 Spiel" : outdated + " Spiele") + " veraltet. Klicken zum Aktualisieren.");
+                ShowToast(Lang.T("Neue Version verfügbar", "New version available"), outdated == 1
+                    ? Lang.T("1 Spiel veraltet. Klicken zum Aktualisieren.", "1 game is out of date. Click to update.")
+                    : Lang.T("{0} Spiele veraltet. Klicken zum Aktualisieren.", "{0} games are out of date. Click to update.", outdated));
                 shown.AddRange(latest.Values.Select(r => r.Tag));
             }
         }
@@ -933,7 +940,9 @@ static partial class Core
             });
             if (pending > 0)
             {
-                ShowToast("Neue DLSS-Dateien verfügbar", (pending == 1 ? "1 Spiel hat" : pending + " Spiele haben") + " DLL-Updates. Klicken zum Aktualisieren.");
+                ShowToast(Lang.T("Neue DLSS-Dateien verfügbar", "New DLSS files available"), pending == 1
+                    ? Lang.T("1 Spiel hat DLL-Updates. Klicken zum Aktualisieren.", "1 game has DLL updates. Click to update.")
+                    : Lang.T("{0} Spiele haben DLL-Updates. Klicken zum Aktualisieren.", "{0} games have DLL updates. Click to update.", pending));
                 shown.Add(key);
             }
         }
@@ -990,7 +999,7 @@ static partial class Core
     public static void SetBackgroundCheck(bool on)
     {
         // Testinstanz: Aufgabe und Registry gehören der echten Einrichtung, der Schalter ist dort aus und gesperrt
-        if (Isolated) throw new InvalidOperationException("Mit OSHUB_HOME bleibt die geplante Aufgabe unangetastet.");
+        if (Isolated) throw new InvalidOperationException(Lang.T("Mit OSHUB_HOME bleibt die geplante Aufgabe unangetastet.", "With OSHUB_HOME the scheduled task is left untouched."));
         int exit;
         if (!on)
         {
@@ -999,7 +1008,7 @@ static partial class Core
             if (TaskExists(out toSelf)) Schtasks("/Delete /TN \"" + TaskName + "\" /F", out exit);
             else exit = 0;
             UnregisterAppId();
-            if (exit != 0) throw new Exception("Geplante Aufgabe ließ sich nicht entfernen (Code " + exit + ").");
+            if (exit != 0) throw new Exception(Lang.T("Geplante Aufgabe ließ sich nicht entfernen (Code {0}).", "The scheduled task could not be removed (code {0}).", exit));
             return;
         }
         Directory.CreateDirectory(Home);
@@ -1022,7 +1031,7 @@ static partial class Core
         try
         {
             Schtasks("/Create /TN \"" + TaskName + "\" /XML \"" + tmp + "\" /F", out exit);
-            if (exit != 0) throw new Exception("Geplante Aufgabe ließ sich nicht anlegen (Code " + exit + ").");
+            if (exit != 0) throw new Exception(Lang.T("Geplante Aufgabe ließ sich nicht anlegen (Code {0}).", "The scheduled task could not be created (code {0}).", exit));
         }
         finally { File.Delete(tmp); }
     }
@@ -1062,7 +1071,8 @@ static partial class Core
         {
             if (string.Equals(Path.GetFullPath(f), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase))
             {
-                notes.Add(AppName + " läuft jetzt aus jedem Ordner. Diese Kopie (" + f + ") liegt im Datenordner: erst an einen anderen Ort legen und von dort starten.");
+                notes.Add(Lang.T("{0} läuft jetzt aus jedem Ordner. Diese Kopie ({1}) liegt im Datenordner: erst an einen anderen Ort legen und von dort starten.",
+                    "{0} now runs from any folder. This copy ({1}) is in the data folder: move it somewhere else first and start it from there.", AppName, f));
                 continue;
             }
             if (!repointed || !File.Exists(f)) continue; // die Aufgabe zeigt womöglich noch auf die Kopie
@@ -1082,7 +1092,7 @@ static partial class Core
         if (!TaskExists(out toSelf)) { UnregisterAppId(); return null; }
         if (toSelf) return null;
         SetBackgroundCheck(true);
-        return "Hintergrundprüfung zeigt jetzt auf " + SelfPath + ".";
+        return Lang.T("Hintergrundprüfung zeigt jetzt auf {0}.", "The background check now points to {0}.", SelfPath);
     }
 
     // Entfernt Aufgabe, Registry-Einträge, Reste der Selbstinstallation und zuletzt die Einträge der App in Home. Die Spiele bleiben, wie sie sind, eine exe außerhalb von Home auch.
@@ -1387,5 +1397,6 @@ static partial class Core
         BackupMoveSelfTest(check);
         ModelSelfTest(check);
         SelfInstallSelfTest(check);
+        Lang.SelfTest(check);
     }
 }

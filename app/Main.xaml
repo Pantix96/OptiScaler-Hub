@@ -551,6 +551,18 @@
         <TextBlock Text="Einstellungen" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,18"/>
         <Border Style="{StaticResource Card}">
           <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="LangDe" Tag="lang-de" Style="{StaticResource Quiet}" Content="Deutsch" Margin="0,0,8,0" AutomationProperties.Name="Deutsch"/>
+              <Button x:Name="LangEn" Tag="lang-en" Style="{StaticResource Quiet}" Content="English" AutomationProperties.Name="English"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Sprache" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Sprache der Oberfläche. Gilt ab dem nächsten Start der App."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
             <Button x:Name="ScanButton" Tag="scan" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Spiele suchen" VerticalAlignment="Center"
                     ToolTip="Sucht in Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen Bibliotheksordnern. Entfernte Spiele bleiben draußen."/>
             <StackPanel Margin="0,0,20,0">
@@ -647,7 +659,7 @@
         </Border>
         <Border Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock Text="Paketversionen" FontSize="14" FontWeight="SemiBold"/>
+            <TextBlock Text="Paketversion" FontSize="14" FontWeight="SemiBold"/>
             <TextBlock x:Name="LatestText" Text="Suche neueste Version" Foreground="{StaticResource Muted}" Margin="0,4,0,12" TextWrapping="Wrap"/>
             <WrapPanel>
               <Button Tag="github-f5" Style="{StaticResource Quiet}" Margin="0,0,8,0" ToolTip="github.com/janblade/OptiScaler-F5-DLSSNR-Multipass im Browser öffnen" AutomationProperties.Name="OptiScaler F5 auf GitHub">
@@ -667,7 +679,7 @@
               <StackPanel Margin="0,0,20,0">
                 <TextBlock Text="Modell-Datei für Neural Rendering" FontSize="14" FontWeight="SemiBold"/>
                 <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Text="F5 braucht nvngx_dlssnr.dll. Die App lädt sie nicht: Sie kommt aus dem Vorrat, aus einem anderen Spiel der Liste oder aus einer Datei, die du hier wählst. Nur drei bekannte Fassungen zählen, erkannt an der Prüfsumme."/>
+                           Text="F5 braucht nvngx_dlssnr.dll. Die App lädt sie nicht und liefert sie nicht mit: Du bekommst sie im Discord von RenoDX. Wähle die Datei hier, die App prüft sie an der Prüfsumme. Danach kommt sie aus dem Vorrat oder aus einem anderen Spiel der Liste. Nur drei bekannte Fassungen zählen."/>
               </StackPanel>
             </DockPanel>
             <TextBlock x:Name="ModelText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12" Text="Prüfe den Vorrat …"/>
@@ -677,6 +689,13 @@
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
                   <TextBlock Text="Anleitung von F5"/>
+                </StackPanel>
+              </Button>
+              <Button Tag="renodx-discord" Style="{StaticResource Quiet}" Margin="8,0,0,0" ToolTip="discord.com/invite/renodx im Browser öffnen: dort gibt es die Modell-Datei"
+                      AutomationProperties.Name="Discord von RenoDX">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                  <TextBlock Text="Discord von RenoDX"/>
                 </StackPanel>
               </Button>
             </WrapPanel>

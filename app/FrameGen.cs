@@ -38,116 +38,122 @@ class FgTip
 
 static partial class Core
 {
-    // ältere OptiScaler-Builds: DLSSG.AdaMfgUnlock, F5: MFGUnlock.RTX40; muss vor FgSettings stehen
-    static readonly FgOption[] UnlockOptions =
-    {
-        new FgOption("false", "Aus", "RTX 40 bleibt bei DLSS-FG 2X."),
-        new FgOption("true", "Ein", "Experimentell: 3X bis 6X auf RTX 40. Gilt nach Neustart des Spiels. Nie zusammen mit einem externen MFG-Unlocker."),
-    };
+    // Wird beim ersten Zugriff gebaut, also nach dem Setzen von Lang.En.
+    static FgSetting[] fgSettings;
+    public static FgSetting[] FgSettings { get { return fgSettings ?? (fgSettings = BuildFgSettings()); } }
 
     // Werte und Texte nach den Kommentaren der OptiScaler.ini
-    public static readonly FgSetting[] FgSettings =
+    static FgSetting[] BuildFgSettings()
     {
-        new FgSetting { Id = "FrameGen.Enabled", Label = "Frame Generation", Default = "false", Options = new[]
+        // ältere OptiScaler-Builds: DLSSG.AdaMfgUnlock, F5: MFGUnlock.RTX40
+        var unlockOptions = new[]
         {
-            new FgOption("true", "Ein", "OptiScaler erzeugt Zwischenbilder."),
-            new FgOption("false", "Aus", "OptiScaler erzeugt keine Zwischenbilder. Eigenes DLSS-FG des Spiels bleibt davon unberührt."),
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("RTX 40 bleibt bei DLSS-FG 2X.", "RTX 40 stays at DLSS-FG 2X.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Experimentell: 3X bis 6X auf RTX 40. Gilt nach Neustart des Spiels. Nie zusammen mit einem externen MFG-Unlocker.", "Experimental: 3X to 6X on RTX 40. Applies after the game restarts. Never use it together with an external MFG unlocker.")),
+        };
+        return new[]
+        {
+        new FgSetting { Id = "FrameGen.Enabled", Label = Lang.T("Frame Generation", "Frame Generation"), Default = "false", Options = new[]
+        {
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("OptiScaler erzeugt Zwischenbilder.", "OptiScaler generates in-between frames.")),
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("OptiScaler erzeugt keine Zwischenbilder. Eigenes DLSS-FG des Spiels bleibt davon unberührt.", "OptiScaler generates no in-between frames. The game's own DLSS-FG is not affected.")),
         } },
         // überlässt FG dem Spiel oder einem externen Unlocker, dann wirkt keine FG-Einstellung von OptiScaler
-        new FgSetting { Id = "FrameGen.External", Label = "Externe Frame Generation / MFG-Unlocker", Default = "false", Options = new[]
+        new FgSetting { Id = "FrameGen.External", Label = Lang.T("Externe Frame Generation / MFG-Unlocker", "External Frame Generation / MFG unlocker"), Default = "false", Options = new[]
         {
-            new FgOption("false", "Aus", "OptiScaler steuert Frame Generation selbst, mit den Einstellungen hier."),
-            new FgOption("true", "Ein", "Frame Generation bleibt beim Spiel oder einem externen MFG-Unlocker. Die Frame-Generation-Einstellungen hier wirken dann nicht. Gilt nach Neustart des Spiels."),
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("OptiScaler steuert Frame Generation selbst, mit den Einstellungen hier.", "OptiScaler controls Frame Generation itself, using the settings here.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Frame Generation bleibt beim Spiel oder einem externen MFG-Unlocker. Die Frame-Generation-Einstellungen hier wirken dann nicht. Gilt nach Neustart des Spiels.", "Frame Generation stays with the game or an external MFG unlocker. The Frame Generation settings here then have no effect. Applies after the game restarts.")),
         } },
-        new FgSetting { Id = "FrameGen.FGInput", Label = "Quelle – woher FG die Bilder nimmt", Default = "nofg", Options = new[]
+        new FgSetting { Id = "FrameGen.FGInput", Label = Lang.T("Quelle – woher FG die Bilder nimmt", "Source – where FG gets its frames"), Default = "nofg", Options = new[]
         {
-            new FgOption("nofg", "Keine", "OptiScaler holt keine Bilddaten für FG."),
-            new FgOption("dlssg", "DLSS-FG des Spiels", "Beste Quelle: liefert Bilder ohne HUD, dadurch kein UI-Flackern. Nur Spiele mit DLSS-FG (Streamline)."),
-            new FgOption("fsrfg", "FSR-FG des Spiels", "Gute Quelle mit Bildern ohne HUD. Nur Spiele mit FSR 3.1/4 Frame Generation."),
-            new FgOption("fsrfg30", "FSR 3.0-FG des Spiels", "Für Spiele mit dem älteren FSR 3.0 Frame Generation."),
-            new FgOption("nvngxfg", "DLSS-FG über Nvngx", "Spiel muss DLSS-FG haben. Nur zusammen mit einem Ersatz (Nukems, Arturs, FFX)."),
-            new FgOption("upscaler", "Upscaler", "Geht in jedem Spiel mit DLSS, FSR oder XeSS. Die Spiel-UI kann flackern: dann im Overlay HUDFix einschalten."),
+            new FgOption("nofg", Lang.T("Keine", "None"), Lang.T("OptiScaler holt keine Bilddaten für FG.", "OptiScaler fetches no image data for FG.")),
+            new FgOption("dlssg", Lang.T("DLSS-FG des Spiels", "Game's DLSS-FG"), Lang.T("Beste Quelle: liefert Bilder ohne HUD, dadurch kein UI-Flackern. Nur Spiele mit DLSS-FG (Streamline).", "Best source: delivers frames without the HUD, so the UI does not flicker. Only for games with DLSS-FG (Streamline).")),
+            new FgOption("fsrfg", Lang.T("FSR-FG des Spiels", "Game's FSR-FG"), Lang.T("Gute Quelle mit Bildern ohne HUD. Nur Spiele mit FSR 3.1/4 Frame Generation.", "Good source with frames without the HUD. Only for games with FSR 3.1/4 Frame Generation.")),
+            new FgOption("fsrfg30", Lang.T("FSR 3.0-FG des Spiels", "Game's FSR 3.0 FG"), Lang.T("Für Spiele mit dem älteren FSR 3.0 Frame Generation.", "For games with the older FSR 3.0 Frame Generation.")),
+            new FgOption("nvngxfg", Lang.T("DLSS-FG über Nvngx", "DLSS-FG via Nvngx"), Lang.T("Spiel muss DLSS-FG haben. Nur zusammen mit einem Ersatz (Nukems, Arturs, FFX).", "The game must have DLSS-FG. Only together with a replacement (Nukems, Arturs, FFX).")),
+            new FgOption("upscaler", Lang.T("Upscaler", "Upscaler"), Lang.T("Geht in jedem Spiel mit DLSS, FSR oder XeSS. Die Spiel-UI kann flackern: dann im Overlay HUDFix einschalten.", "Works in any game with DLSS, FSR or XeSS. The game UI may flicker: if so, turn on HUDFix in the overlay.")),
         } },
-        new FgSetting { Id = "FrameGen.FGOutput", Label = "Ausgabe – welche FG-Technik die Zwischenbilder erzeugt", Default = "nofg", Options = new[]
+        new FgSetting { Id = "FrameGen.FGOutput", Label = Lang.T("Ausgabe – welche FG-Technik die Zwischenbilder erzeugt", "Output – which FG technology generates the in-between frames"), Default = "nofg", Options = new[]
         {
-            new FgOption("nofg", "Keine", "Kein Frame Generation durch OptiScaler."),
-            new FgOption("dlssg", "DLSS-FG", "NVIDIA DLSS Frame Generation. Beste Qualität und Latenz, ab Werk nur RTX 40/50. Andere GPUs brauchen einen Ersatz."),
-            new FgOption("fsrfg", "FSR-FG", "AMD FSR Frame Generation, läuft auf jeder Grafikkarte."),
-            new FgOption("xefg", "XeSS-FG", "Intel XeSS Frame Generation, läuft auf jeder Grafikkarte."),
+            new FgOption("nofg", Lang.T("Keine", "None"), Lang.T("Kein Frame Generation durch OptiScaler.", "No Frame Generation by OptiScaler.")),
+            new FgOption("dlssg", Lang.T("DLSS-FG", "DLSS-FG"), Lang.T("NVIDIA DLSS Frame Generation. Beste Qualität und Latenz, ab Werk nur RTX 40/50. Andere GPUs brauchen einen Ersatz.", "NVIDIA DLSS Frame Generation. Best quality and latency, only RTX 40/50 out of the box. Other GPUs need a replacement.")),
+            new FgOption("fsrfg", Lang.T("FSR-FG", "FSR-FG"), Lang.T("AMD FSR Frame Generation, läuft auf jeder Grafikkarte.", "AMD FSR Frame Generation, runs on any graphics card.")),
+            new FgOption("xefg", Lang.T("XeSS-FG", "XeSS-FG"), Lang.T("Intel XeSS Frame Generation, läuft auf jeder Grafikkarte.", "Intel XeSS Frame Generation, runs on any graphics card.")),
         } },
-        new FgSetting { Id = "FrameGen.FGNvngxReplacement", Label = "DLSS-FG-Ersatz", Default = "None", Options = new[]
+        new FgSetting { Id = "FrameGen.FGNvngxReplacement", Label = Lang.T("DLSS-FG-Ersatz", "DLSS-FG replacement"), Default = "None", Options = new[]
         {
-            new FgOption("None", "Keiner", "Echtes DLSS-FG von NVIDIA."),
-            new FgOption("Nukems", "Nukems", "Ersetzt DLSS-FG durch FSR 3 FG (2X). Für GPUs ohne DLSS-FG."),
-            new FgOption("Arturs", "Arturs", "DLSS Enabler: FSR 3 mit Multi-Frame-Generation (3X und mehr)."),
-            new FgOption("FFX", "FFX", "FSR 3 oder 4 Frame Generation über die AMD-Bibliothek."),
-            new FgOption("Combo", "Combo", "FFX für das mittlere Bild, DLSS Enabler für den Rest. Für 4X und 6X mit FSR 4."),
+            new FgOption("None", Lang.T("Keiner", "None"), Lang.T("Echtes DLSS-FG von NVIDIA.", "Real DLSS-FG from NVIDIA.")),
+            new FgOption("Nukems", Lang.T("Nukems", "Nukems"), Lang.T("Ersetzt DLSS-FG durch FSR 3 FG (2X). Für GPUs ohne DLSS-FG.", "Replaces DLSS-FG with FSR 3 FG (2X). For GPUs without DLSS-FG.")),
+            new FgOption("Arturs", Lang.T("Arturs", "Arturs"), Lang.T("DLSS Enabler: FSR 3 mit Multi-Frame-Generation (3X und mehr).", "DLSS Enabler: FSR 3 with Multi-Frame Generation (3X and more).")),
+            new FgOption("FFX", Lang.T("FFX", "FFX"), Lang.T("FSR 3 oder 4 Frame Generation über die AMD-Bibliothek.", "FSR 3 or 4 Frame Generation through the AMD library.")),
+            new FgOption("Combo", Lang.T("Combo", "Combo"), Lang.T("FFX für das mittlere Bild, DLSS Enabler für den Rest. Für 4X und 6X mit FSR 4.", "FFX for the middle frame, DLSS Enabler for the rest. For 4X and 6X with FSR 4.")),
         } },
-        new FgSetting { Id = "DLSSG.AdaMfgUnlock", Label = "MFG-Unlock für RTX 40", Default = "false", Options = UnlockOptions },
-        new FgSetting { Id = "MFGUnlock.RTX40", Label = "MFG-Unlock für RTX 40", Default = "false", Options = UnlockOptions },
+        new FgSetting { Id = "DLSSG.AdaMfgUnlock", Label = Lang.T("MFG-Unlock für RTX 40", "MFG unlock for RTX 40"), Default = "false", Options = unlockOptions },
+        new FgSetting { Id = "MFGUnlock.RTX40", Label = Lang.T("MFG-Unlock für RTX 40", "MFG unlock for RTX 40"), Default = "false", Options = unlockOptions },
         // ältere OptiScaler-Builds: lädt dlssg_sm86 nach und schaltet dabei External ein (AmpereMfgMode=External)
-        new FgSetting { Id = "DLSSG.AmpereMfgUnlock", Label = "MFG-Unlock für RTX 20/30", Default = "false", Options = new[]
+        new FgSetting { Id = "DLSSG.AmpereMfgUnlock", Label = Lang.T("MFG-Unlock für RTX 20/30", "MFG unlock for RTX 20/30"), Default = "false", Options = new[]
         {
-            new FgOption("false", "Aus", "Kein MFG-Unlock für RTX 20/30."),
-            new FgOption("true", "Ein", "Experimentell, nur RTX 20 und 30: schaltet External ein, das Spiel steuert dann FG. Gilt nach Neustart des Spiels. Nie zusammen mit dem MFG-Unlock für RTX 40 oder einem externen MFG-Unlocker."),
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("Kein MFG-Unlock für RTX 20/30.", "No MFG unlock for RTX 20/30.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Experimentell, nur RTX 20 und 30: schaltet External ein, das Spiel steuert dann FG. Gilt nach Neustart des Spiels. Nie zusammen mit dem MFG-Unlock für RTX 40 oder einem externen MFG-Unlocker.", "Experimental, RTX 20 and 30 only: turns External on, so the game then controls FG. Applies after the game restarts. Never use it together with the MFG unlock for RTX 40 or an external MFG unlocker.")),
         } },
-        new FgSetting { Id = "DLSSG.InterpolationCount", Label = "DLSS-FG-Faktor", Default = "1", Options = new[]
+        new FgSetting { Id = "DLSSG.InterpolationCount", Label = Lang.T("DLSS-FG-Faktor", "DLSS-FG factor"), Default = "1", Options = new[]
         {
-            new FgOption("1", "2X", "Ein Zwischenbild je echtem Bild. Die wenigsten Artefakte, die geringste Latenz."),
-            new FgOption("2", "3X", "Zwei Zwischenbilder. Ab etwa 60 FPS ohne FG gut nutzbar."),
-            new FgOption("3", "4X", "Drei Zwischenbilder. Für sehr schnelle Monitore (240 Hz und mehr)."),
-            new FgOption("4", "5X", "Vier Zwischenbilder. Nur mit Ersatz oder Unlock."),
-            new FgOption("5", "6X", "Fünf Zwischenbilder. Nur mit Ersatz oder Unlock."),
+            new FgOption("1", Lang.T("2X", "2X"), Lang.T("Ein Zwischenbild je echtem Bild. Die wenigsten Artefakte, die geringste Latenz.", "One in-between frame per real frame. Fewest artifacts, lowest latency.")),
+            new FgOption("2", Lang.T("3X", "3X"), Lang.T("Zwei Zwischenbilder. Ab etwa 60 FPS ohne FG gut nutzbar.", "Two in-between frames. Works well from about 60 FPS without FG.")),
+            new FgOption("3", Lang.T("4X", "4X"), Lang.T("Drei Zwischenbilder. Für sehr schnelle Monitore (240 Hz und mehr).", "Three in-between frames. For very fast monitors (240 Hz and above).")),
+            new FgOption("4", Lang.T("5X", "5X"), Lang.T("Vier Zwischenbilder. Nur mit Ersatz oder Unlock.", "Four in-between frames. Only with a replacement or unlock.")),
+            new FgOption("5", Lang.T("6X", "6X"), Lang.T("Fünf Zwischenbilder. Nur mit Ersatz oder Unlock.", "Five in-between frames. Only with a replacement or unlock.")),
         } },
-        new FgSetting { Id = "XeFG.InterpolationCount", Label = "XeSS-FG-Faktor", Default = "1", Options = new[]
+        new FgSetting { Id = "XeFG.InterpolationCount", Label = Lang.T("XeSS-FG-Faktor", "XeSS-FG factor"), Default = "1", Options = new[]
         {
-            new FgOption("1", "2X", "Ein Zwischenbild. Die wenigsten Artefakte."),
-            new FgOption("2", "3X", "Zwei Zwischenbilder."),
-            new FgOption("3", "4X", "Drei Zwischenbilder."),
+            new FgOption("1", Lang.T("2X", "2X"), Lang.T("Ein Zwischenbild. Die wenigsten Artefakte.", "One in-between frame. Fewest artifacts.")),
+            new FgOption("2", Lang.T("3X", "3X"), Lang.T("Zwei Zwischenbilder.", "Two in-between frames.")),
+            new FgOption("3", Lang.T("4X", "4X"), Lang.T("Drei Zwischenbilder.", "Three in-between frames.")),
         } },
-        new FgSetting { Id = "Framerate.FramerateLimit", Label = "FPS-Limit", Default = "0" },
+        new FgSetting { Id = "Framerate.FramerateLimit", Label = Lang.T("FPS-Limit", "FPS limit"), Default = "0" },
         // DlssNr.Enabled: F5
-        new FgSetting { Id = "DlssNr.Enabled", Label = "Neural Rendering (DLSS 5)", Default = "false", Group = "Bildqualität", Options = new[]
+        new FgSetting { Id = "DlssNr.Enabled", Label = Lang.T("Neural Rendering (DLSS 5)", "Neural Rendering (DLSS 5)"), Default = "false", Group = Lang.T("Bildqualität", "Image quality"), Options = new[]
         {
-            new FgOption("false", "Aus", "Kein Neural Rendering durch OptiScaler."),
-            new FgOption("true", "Ein", "Erzeugt zusätzliche Details im hochskalierten Bild. Inoffiziell, braucht nvngx_dlssnr.dll (eine von drei bekannten Fassungen, siehe Einstellungen) und einen aktuellen NVIDIA-Treiber."),
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("Kein Neural Rendering durch OptiScaler.", "No Neural Rendering by OptiScaler.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Erzeugt zusätzliche Details im hochskalierten Bild. Inoffiziell, braucht nvngx_dlssnr.dll (eine von drei bekannten Fassungen, siehe Einstellungen) und einen aktuellen NVIDIA-Treiber.", "Adds extra detail to the upscaled image. Unofficial, needs nvngx_dlssnr.dll (one of three known versions, see Settings) and a current NVIDIA driver.")),
         } },
-        new FgSetting { Id = "Upscalers.Dx12Upscaler", Label = "Upscaler (DirectX 12)", Default = "auto", Group = "Bildqualität", Options = new[]
+        new FgSetting { Id = "Upscalers.Dx12Upscaler", Label = Lang.T("Upscaler (DirectX 12)", "Upscaler (DirectX 12)"), Default = "auto", Group = Lang.T("Bildqualität", "Image quality"), Options = new[]
         {
-            new FgOption("auto", "Automatisch", "DLSS auf passenden NVIDIA-Karten, sonst FSR 4 wo möglich, sonst XeSS."),
-            new FgOption("dlss", "DLSS", "NVIDIA DLSS. Nur RTX-Karten."),
-            new FgOption("ffx", "FSR", "AMD FSR 2.3, 3.1 oder 4. FSR 4 nur auf passenden AMD-Karten."),
-            new FgOption("xess", "XeSS", "Intel XeSS, läuft auf jeder Grafikkarte."),
+            new FgOption("auto", Lang.T("Automatisch", "Automatic"), Lang.T("DLSS auf passenden NVIDIA-Karten, sonst FSR 4 wo möglich, sonst XeSS.", "DLSS on suitable NVIDIA cards, otherwise FSR 4 where possible, otherwise XeSS.")),
+            new FgOption("dlss", Lang.T("DLSS", "DLSS"), Lang.T("NVIDIA DLSS. Nur RTX-Karten.", "NVIDIA DLSS. RTX cards only.")),
+            new FgOption("ffx", Lang.T("FSR", "FSR"), Lang.T("AMD FSR 2.3, 3.1 oder 4. FSR 4 nur auf passenden AMD-Karten.", "AMD FSR 2.3, 3.1 or 4. FSR 4 only on suitable AMD cards.")),
+            new FgOption("xess", Lang.T("XeSS", "XeSS"), Lang.T("Intel XeSS, läuft auf jeder Grafikkarte.", "Intel XeSS, runs on any graphics card.")),
         } },
-        new FgSetting { Id = "DLSS.RenderPresetForAll", Label = "DLSS-Preset", Default = "0", Group = "Bildqualität", Options = new[]
+        new FgSetting { Id = "DLSS.RenderPresetForAll", Label = Lang.T("DLSS-Preset", "DLSS preset"), Default = "0", Group = Lang.T("Bildqualität", "Image quality"), Options = new[]
         {
-            new FgOption("0", "Standard", "DLSS wählt das Preset selbst."),
-            new FgOption("11", "K", "Preset K für alle Qualitätsstufen."),
-            new FgOption("12", "L", "Preset L für alle Qualitätsstufen. Braucht eine aktuelle DLSS-Version."),
-            new FgOption("13", "M", "Preset M für alle Qualitätsstufen. Braucht eine aktuelle DLSS-Version."),
+            new FgOption("0", Lang.T("Standard", "Default"), Lang.T("DLSS wählt das Preset selbst.", "DLSS picks the preset itself.")),
+            new FgOption("11", Lang.T("K", "K"), Lang.T("Preset K für alle Qualitätsstufen.", "Preset K for all quality levels.")),
+            new FgOption("12", Lang.T("L", "L"), Lang.T("Preset L für alle Qualitätsstufen. Braucht eine aktuelle DLSS-Version.", "Preset L for all quality levels. Needs a current DLSS version.")),
+            new FgOption("13", Lang.T("M", "M"), Lang.T("Preset M für alle Qualitätsstufen. Braucht eine aktuelle DLSS-Version.", "Preset M for all quality levels. Needs a current DLSS version.")),
         } },
         // Werte sind Windows-Tastencodes (Virtual-Key), wie in der INI beschrieben
-        new FgSetting { Id = "Menu.ShortcutKey", Label = "Taste für das OptiScaler-Overlay", Default = "0x2D", Group = "Overlay", Options = new[]
+        new FgSetting { Id = "Menu.ShortcutKey", Label = Lang.T("Taste für das OptiScaler-Overlay", "Key for the OptiScaler overlay"), Default = "0x2D", Group = Lang.T("Overlay", "Overlay"), Options = new[]
         {
-            new FgOption("0x2D", "Einfg", "Standard. Die Taste heißt auch Insert oder Ins."),
-            new FgOption("0x24", "Pos1", "Die Taste heißt auch Home. War früher der Standard."),
-            new FgOption("0x23", "Ende", "Die Taste heißt auch End."),
-            new FgOption("0x21", "Bild ↑", "Die Taste heißt auch Page Up."),
-            new FgOption("0x22", "Bild ↓", "Die Taste heißt auch Page Down."),
-            new FgOption("0x13", "Pause", "Die Taste heißt auch Pause/Break."),
-            new FgOption("0x70", "F1", "Achtung: viele Spiele öffnen mit F1 die Hilfe."),
-            new FgOption("0x71", "F2", "Nur nehmen, wenn das Spiel F2 nicht selbst belegt."),
-            new FgOption("0x72", "F3", "Nur nehmen, wenn das Spiel F3 nicht selbst belegt."),
-            new FgOption("0x73", "F4", "Nur nehmen, wenn das Spiel F4 nicht selbst belegt."),
-            new FgOption("0x74", "F5", "Achtung: viele Spiele speichern mit F5 schnell."),
-            new FgOption("0x75", "F6", "Nur nehmen, wenn das Spiel F6 nicht selbst belegt."),
-            new FgOption("0x76", "F7", "Nur nehmen, wenn das Spiel F7 nicht selbst belegt."),
-            new FgOption("0x77", "F8", "Nur nehmen, wenn das Spiel F8 nicht selbst belegt."),
-            new FgOption("0x78", "F9", "Achtung: viele Spiele laden mit F9 schnell."),
-            new FgOption("0x79", "F10", "Nur nehmen, wenn das Spiel F10 nicht selbst belegt."),
-            new FgOption("0x7A", "F11", "Achtung: manche Spiele schalten mit F11 den Vollbildmodus um."),
+            new FgOption("0x2D", Lang.T("Einfg", "Ins"), Lang.T("Standard. Die Taste heißt auch Insert oder Ins.", "Default. The key is also called Insert.")),
+            new FgOption("0x24", Lang.T("Pos1", "Home"), Lang.T("Die Taste heißt auch Home. War früher der Standard.", "Called Pos1 on German keyboards. It used to be the default.")),
+            new FgOption("0x23", Lang.T("Ende", "End"), Lang.T("Die Taste heißt auch End.", "The key is also called Ende on German keyboards.")),
+            new FgOption("0x21", Lang.T("Bild ↑", "Page Up"), Lang.T("Die Taste heißt auch Page Up.", "The key is also called Bild ↑ on German keyboards.")),
+            new FgOption("0x22", Lang.T("Bild ↓", "Page Down"), Lang.T("Die Taste heißt auch Page Down.", "The key is also called Bild ↓ on German keyboards.")),
+            new FgOption("0x13", Lang.T("Pause", "Pause"), Lang.T("Die Taste heißt auch Pause/Break.", "The key is also called Pause/Break.")),
+            new FgOption("0x70", Lang.T("F1", "F1"), Lang.T("Achtung: viele Spiele öffnen mit F1 die Hilfe.", "Careful: many games open help with F1.")),
+            new FgOption("0x71", Lang.T("F2", "F2"), Lang.T("Nur nehmen, wenn das Spiel F2 nicht selbst belegt.", "Only use it if the game does not use F2 itself.")),
+            new FgOption("0x72", Lang.T("F3", "F3"), Lang.T("Nur nehmen, wenn das Spiel F3 nicht selbst belegt.", "Only use it if the game does not use F3 itself.")),
+            new FgOption("0x73", Lang.T("F4", "F4"), Lang.T("Nur nehmen, wenn das Spiel F4 nicht selbst belegt.", "Only use it if the game does not use F4 itself.")),
+            new FgOption("0x74", Lang.T("F5", "F5"), Lang.T("Achtung: viele Spiele speichern mit F5 schnell.", "Careful: many games quick-save with F5.")),
+            new FgOption("0x75", Lang.T("F6", "F6"), Lang.T("Nur nehmen, wenn das Spiel F6 nicht selbst belegt.", "Only use it if the game does not use F6 itself.")),
+            new FgOption("0x76", Lang.T("F7", "F7"), Lang.T("Nur nehmen, wenn das Spiel F7 nicht selbst belegt.", "Only use it if the game does not use F7 itself.")),
+            new FgOption("0x77", Lang.T("F8", "F8"), Lang.T("Nur nehmen, wenn das Spiel F8 nicht selbst belegt.", "Only use it if the game does not use F8 itself.")),
+            new FgOption("0x78", Lang.T("F9", "F9"), Lang.T("Achtung: viele Spiele laden mit F9 schnell.", "Careful: many games quick-load with F9.")),
+            new FgOption("0x79", Lang.T("F10", "F10"), Lang.T("Nur nehmen, wenn das Spiel F10 nicht selbst belegt.", "Only use it if the game does not use F10 itself.")),
+            new FgOption("0x7A", Lang.T("F11", "F11"), Lang.T("Achtung: manche Spiele schalten mit F11 den Vollbildmodus um.", "Careful: some games toggle fullscreen with F11.")),
         } },
-    };
+        };
+    }
 
     // Reflex-Faustregel: knapp unter der Bildwiederholrate, z. B. 144 Hz -> 138
     public static int FpsCap(int hz) { return (int)Math.Floor(hz - hz * hz / 3600.0); }
@@ -199,7 +205,7 @@ static partial class Core
             lines[i] = k.Groups[1].Value + k.Groups[2].Value + k.Groups[3].Value + value + k.Groups[5].Value + lines[i].Substring(body.Length);
             wanted.Remove(id);
         }
-        if (wanted.Count > 0) throw new Exception(string.Join(", ", wanted.Keys) + " fehlt in der OptiScaler.ini.");
+        if (wanted.Count > 0) throw new Exception(Lang.T("{0} fehlt in der OptiScaler.ini.", "{0} is missing in OptiScaler.ini.", string.Join(", ", wanted.Keys)));
         File.WriteAllBytes(ini, Latin1.GetBytes(string.Concat(lines)));
     }
 
@@ -311,14 +317,15 @@ static partial class Core
     public static FgTip FgRecommend(FgProbe p)
     {
         var t = new FgTip();
-        string gpu = p.Gpu == "" ? "deine Grafikkarte" : p.Gpu;
+        string gpu = p.Gpu == "" ? Lang.T("deine Grafikkarte", "your graphics card") : p.Gpu;
         t.Values["DLSSG.AmpereMfgUnlock"] = "false"; // experimentell und schaltet External ein
         if (p.GameDlssg && p.DlssFgCapable)
         {
             t.Values["FrameGen.Enabled"] = "false";
             t.Values["FrameGen.FGInput"] = "nofg";
             t.Values["FrameGen.FGOutput"] = "nofg";
-            t.Reasons.Add("Das Spiel hat eigenes DLSS-FG und " + gpu + " kann es. Schalte es im Spiel ein: beste Bildqualität und Latenz. OptiScaler-FG bleibt aus.");
+            t.Reasons.Add(Lang.T("Das Spiel hat eigenes DLSS-FG und {0} kann es. Schalte es im Spiel ein: beste Bildqualität und Latenz. OptiScaler-FG bleibt aus.",
+                "The game has its own DLSS-FG and {0} supports it. Turn it on in the game: best image quality and latency. OptiScaler FG stays off.", gpu));
             FgFpsTip(t, p);
             return t;
         }
@@ -326,10 +333,11 @@ static partial class Core
         string input = p.GameDlssg ? "dlssg" : p.GameFsrFg ? "fsrfg" : "upscaler";
         t.Values["FrameGen.External"] = "false"; // sonst wirkt OptiScaler-FG nicht
         t.Values["FrameGen.FGInput"] = input;
-        t.Reasons.Add(input == "dlssg" ? "Quelle DLSS-FG des Spiels: liefert Bilder ohne HUD, die UI flackert nicht."
-            : input == "fsrfg" ? "Quelle FSR-FG des Spiels: liefert Bilder ohne HUD, die UI flackert nicht."
-            : "Quelle Upscaler: das Spiel hat kein eigenes FG" + (p.GameUpscaler ? "" : " (DLSS/FSR/XeSS nicht als Datei gefunden, kann aber eingebaut sein)")
-              + ". Upscaling muss im Spiel an sein. Flackert die UI, im Overlay HUDFix einschalten.");
+        t.Reasons.Add(input == "dlssg" ? Lang.T("Quelle DLSS-FG des Spiels: liefert Bilder ohne HUD, die UI flackert nicht.", "Source: the game's DLSS-FG. It delivers frames without the HUD, so the UI does not flicker.")
+            : input == "fsrfg" ? Lang.T("Quelle FSR-FG des Spiels: liefert Bilder ohne HUD, die UI flackert nicht.", "Source: the game's FSR-FG. It delivers frames without the HUD, so the UI does not flicker.")
+            : Lang.T("Quelle Upscaler: das Spiel hat kein eigenes FG", "Source: upscaler. The game has no FG of its own")
+              + (p.GameUpscaler ? "" : Lang.T(" (DLSS/FSR/XeSS nicht als Datei gefunden, kann aber eingebaut sein)", " (DLSS/FSR/XeSS not found as a file, but it may be built in)"))
+              + Lang.T(". Upscaling muss im Spiel an sein. Flackert die UI, im Overlay HUDFix einschalten.", ". Upscaling must be on in the game. If the UI flickers, turn on HUDFix in the overlay."));
 
         string output = "nofg", repl = "None";
         if (p.DlssFgCapable && p.OutDlssg) output = "dlssg";
@@ -342,28 +350,28 @@ static partial class Core
         if (output == "dlssg") t.Values["FrameGen.FGNvngxReplacement"] = repl;
 
         if (output == "nofg")
-            t.Reasons.Add("Keine Ausgabe möglich: Im Spielordner fehlen die FG-Dateien von OptiScaler. Paket neu installieren.");
+            t.Reasons.Add(Lang.T("Keine Ausgabe möglich: Im Spielordner fehlen die FG-Dateien von OptiScaler. Paket neu installieren.", "No output possible: the OptiScaler FG files are missing in the game folder. Reinstall the package."));
         else if (output == "dlssg" && repl == "None")
         {
-            t.Reasons.Add("Ausgabe DLSS-FG: läuft auf " + gpu + " in Hardware, mit Reflex.");
+            t.Reasons.Add(Lang.T("Ausgabe DLSS-FG: läuft auf {0} in Hardware, mit Reflex.", "Output DLSS-FG: runs on {0} in hardware, with Reflex.", gpu));
             bool more = p.Gen == "RTX50" || p.MfgUnlock;
             t.Values["DLSSG.InterpolationCount"] = more ? "2" : "1";
-            t.Reasons.Add(p.Gen == "RTX50" ? "Faktor 3X: RTX 50 kann bis 4X, 3X ist ab etwa 60 FPS ohne FG der beste Kompromiss."
-                : more ? "Faktor 3X: der MFG-Unlock für RTX 40 ist an (experimentell). Bei Rucklern 2X nehmen."
-                : "Faktor 2X: RTX 40 kann ab Werk nur 2X. Mehr nur mit MFG-Unlock (experimentell).");
+            t.Reasons.Add(p.Gen == "RTX50" ? Lang.T("Faktor 3X: RTX 50 kann bis 4X, 3X ist ab etwa 60 FPS ohne FG der beste Kompromiss.", "Factor 3X: RTX 50 can do up to 4X, 3X is the best compromise from about 60 FPS without FG.")
+                : more ? Lang.T("Faktor 3X: der MFG-Unlock für RTX 40 ist an (experimentell). Bei Rucklern 2X nehmen.", "Factor 3X: the MFG unlock for RTX 40 is on (experimental). If it stutters, use 2X.")
+                : Lang.T("Faktor 2X: RTX 40 kann ab Werk nur 2X. Mehr nur mit MFG-Unlock (experimentell).", "Factor 2X: RTX 40 only does 2X out of the box. More only with the MFG unlock (experimental)."));
         }
         else if (output == "dlssg")
         {
             t.Values["DLSSG.InterpolationCount"] = repl == "Arturs" ? "2" : "1";
-            t.Reasons.Add(repl == "Arturs" ? "Ausgabe DLSS-FG mit Ersatz Arturs: FSR 3 Multi-Frame-Generation auf " + gpu + ", Faktor 3X."
-                : "Ausgabe DLSS-FG mit Ersatz Nukems: FSR 3 FG auf " + gpu + ", Faktor 2X.");
+            t.Reasons.Add(repl == "Arturs" ? Lang.T("Ausgabe DLSS-FG mit Ersatz Arturs: FSR 3 Multi-Frame-Generation auf {0}, Faktor 3X.", "Output DLSS-FG with the Arturs replacement: FSR 3 Multi-Frame Generation on {0}, factor 3X.", gpu)
+                : Lang.T("Ausgabe DLSS-FG mit Ersatz Nukems: FSR 3 FG auf {0}, Faktor 2X.", "Output DLSS-FG with the Nukems replacement: FSR 3 FG on {0}, factor 2X.", gpu));
         }
         else if (output == "fsrfg")
-            t.Reasons.Add("Ausgabe FSR-FG: läuft auf " + gpu + " ohne Zusatzdateien.");
+            t.Reasons.Add(Lang.T("Ausgabe FSR-FG: läuft auf {0} ohne Zusatzdateien.", "Output FSR-FG: runs on {0} without extra files.", gpu));
         else
         {
             t.Values["XeFG.InterpolationCount"] = "1";
-            t.Reasons.Add("Ausgabe XeSS-FG mit Faktor 2X: läuft auf " + gpu + ".");
+            t.Reasons.Add(Lang.T("Ausgabe XeSS-FG mit Faktor 2X: läuft auf {0}.", "Output XeSS-FG with factor 2X: runs on {0}.", gpu));
         }
         FgFpsTip(t, p);
         return t;
@@ -373,12 +381,14 @@ static partial class Core
     {
         if (p.Hz <= 0)
         {
-            t.Reasons.Add("FPS-Limit trägst du selbst unten ein: ein paar FPS unter der Bildwiederholrate deines Monitors (z. B. 138 bei 144 Hz). Das verhindert Tearing und Ruckler. 0 = aus.");
+            t.Reasons.Add(Lang.T("FPS-Limit trägst du selbst unten ein: ein paar FPS unter der Bildwiederholrate deines Monitors (z. B. 138 bei 144 Hz). Das verhindert Tearing und Ruckler. 0 = aus.",
+                "Enter the FPS limit yourself below: a few FPS under your monitor's refresh rate (e.g. 138 at 144 Hz). This prevents tearing and stutter. 0 = off."));
             return;
         }
         int cap = FpsCap(p.Hz);
         t.Values["Framerate.FramerateLimit"] = cap.ToString(CultureInfo.InvariantCulture);
-        t.Reasons.Add("FPS-Limit " + cap + ": knapp unter den " + p.Hz + " Hz deines Monitors. Das verhindert Tearing und Ruckler. Ein schon eingetragenes Limit bleibt beim Übernehmen stehen.");
+        t.Reasons.Add(Lang.T("FPS-Limit {0}: knapp unter den {1} Hz deines Monitors. Das verhindert Tearing und Ruckler. Ein schon eingetragenes Limit bleibt beim Übernehmen stehen.",
+            "FPS limit {0}: just under the {1} Hz of your monitor. This prevents tearing and stutter. A limit already entered stays when you apply.", cap, p.Hz));
     }
 
     // Warnung, wenn eine Wahl Dateien oder Hardware braucht, die fehlen
@@ -388,37 +398,37 @@ static partial class Core
         switch (id)
         {
             case "FrameGen.FGInput":
-                if ((value == "dlssg" || value == "nvngxfg") && !p.GameDlssg) return "Im Spielordner wurde kein DLSS-FG gefunden.";
-                if ((value == "fsrfg" || value == "fsrfg30") && !p.GameFsrFg) return "Im Spielordner wurde kein FSR-FG gefunden.";
+                if ((value == "dlssg" || value == "nvngxfg") && !p.GameDlssg) return Lang.T("Im Spielordner wurde kein DLSS-FG gefunden.", "No DLSS-FG was found in the game folder.");
+                if ((value == "fsrfg" || value == "fsrfg30") && !p.GameFsrFg) return Lang.T("Im Spielordner wurde kein FSR-FG gefunden.", "No FSR-FG was found in the game folder.");
                 break;
             case "FrameGen.FGOutput":
-                if (value == "dlssg" && !p.OutDlssg) return @"Fehlt: OptiScaler\streamline\nvngx_dlssg.dll";
-                if (value == "fsrfg" && !p.OutFsrFg) return "Fehlt: amd_fidelityfx_dx12.dll oder amd_fidelityfx_loader_dx12.dll mit amd_fidelityfx_framegeneration_dx12.dll";
-                if (value == "xefg" && !p.OutXeFg) return "Fehlt: libxess_fg.dll und libxell.dll";
+                if (value == "dlssg" && !p.OutDlssg) return Lang.T(@"Fehlt: OptiScaler\streamline\nvngx_dlssg.dll", @"Missing: OptiScaler\streamline\nvngx_dlssg.dll");
+                if (value == "fsrfg" && !p.OutFsrFg) return Lang.T("Fehlt: amd_fidelityfx_dx12.dll oder amd_fidelityfx_loader_dx12.dll mit amd_fidelityfx_framegeneration_dx12.dll", "Missing: amd_fidelityfx_dx12.dll or amd_fidelityfx_loader_dx12.dll with amd_fidelityfx_framegeneration_dx12.dll");
+                if (value == "xefg" && !p.OutXeFg) return Lang.T("Fehlt: libxess_fg.dll und libxell.dll", "Missing: libxess_fg.dll and libxell.dll");
                 break;
             case "FrameGen.FGNvngxReplacement":
-                if ((value == "nukems") && !p.Nukems) return "Fehlt: dlssg_to_fsr3_amd_is_better.dll";
-                if ((value == "arturs" || value == "combo") && !p.Arturs) return "Fehlt: dlss-enabler-headless.dll";
-                if ((value == "ffx" || value == "combo") && !p.OutFsrFg) return "Fehlt: AMD-FidelityFX-Dateien";
-                if (value == "none" && p.Gen != "" && !p.DlssFgCapable) return p.Gpu + " kann kein echtes DLSS-FG. Wähle einen Ersatz.";
+                if ((value == "nukems") && !p.Nukems) return Lang.T("Fehlt: dlssg_to_fsr3_amd_is_better.dll", "Missing: dlssg_to_fsr3_amd_is_better.dll");
+                if ((value == "arturs" || value == "combo") && !p.Arturs) return Lang.T("Fehlt: dlss-enabler-headless.dll", "Missing: dlss-enabler-headless.dll");
+                if ((value == "ffx" || value == "combo") && !p.OutFsrFg) return Lang.T("Fehlt: AMD-FidelityFX-Dateien", "Missing: AMD FidelityFX files");
+                if (value == "none" && p.Gen != "" && !p.DlssFgCapable) return Lang.T("{0} kann kein echtes DLSS-FG. Wähle einen Ersatz.", "{0} cannot do real DLSS-FG. Choose a replacement.", p.Gpu);
                 break;
             case "DLSSG.InterpolationCount":
                 bool replaced = replacement != null && replacement.ToLowerInvariant() != "none";
-                if (p.Gen == "RTX40" && !p.MfgUnlock && !replaced && value != "1" && value != "auto") return "RTX 40 kann ab Werk nur 2X. Mehr nur mit Ersatz (Arturs, Combo) oder MFG-Unlock.";
-                if (p.Gen == "RTX50" && !replaced && (value == "4" || value == "5")) return "RTX 50 kann ab Werk bis 4X.";
+                if (p.Gen == "RTX40" && !p.MfgUnlock && !replaced && value != "1" && value != "auto") return Lang.T("RTX 40 kann ab Werk nur 2X. Mehr nur mit Ersatz (Arturs, Combo) oder MFG-Unlock.", "RTX 40 only does 2X out of the box. More only with a replacement (Arturs, Combo) or the MFG unlock.");
+                if (p.Gen == "RTX50" && !replaced && (value == "4" || value == "5")) return Lang.T("RTX 50 kann ab Werk bis 4X.", "RTX 50 does up to 4X out of the box.");
                 break;
             case "Framerate.FramerateLimit":
                 double d;
-                if (value != "" && value != "auto" && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) return "Bitte eine Zahl eingeben, z. B. 138 oder 0.";
+                if (value != "" && value != "auto" && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) return Lang.T("Bitte eine Zahl eingeben, z. B. 138 oder 0.", "Please enter a number, e.g. 138 or 0.");
                 break;
             case "FrameGen.External":
-                if (value == "true") return "Die Frame-Generation-Einstellungen hier und die MFG-Unlocks wirken nicht.";
+                if (value == "true") return Lang.T("Die Frame-Generation-Einstellungen hier und die MFG-Unlocks wirken nicht.", "The Frame Generation settings here and the MFG unlocks have no effect.");
                 break;
             case "DLSSG.AmpereMfgUnlock":
-                if (value == "true" && p.Gen != "" && p.Gen != "RTX30" && p.Gen != "RTX20") return p.Gpu + " ist keine RTX 20 oder 30. Der Unlock läuft nicht, schaltet aber External ein.";
+                if (value == "true" && p.Gen != "" && p.Gen != "RTX30" && p.Gen != "RTX20") return Lang.T("{0} ist keine RTX 20 oder 30. Der Unlock läuft nicht, schaltet aber External ein.", "{0} is not an RTX 20 or 30. The unlock does not work, but it turns External on.", p.Gpu);
                 break;
             case "DlssNr.Enabled":
-                if (value == "true" && !p.NrDll) return "Fehlt: nvngx_dlssnr.dll neben OptiScaler oder der exe des Spiels.";
+                if (value == "true" && !p.NrDll) return Lang.T("Fehlt: nvngx_dlssnr.dll neben OptiScaler oder der exe des Spiels.", "Missing: nvngx_dlssnr.dll next to OptiScaler or the game's exe.");
                 break;
         }
         return null;

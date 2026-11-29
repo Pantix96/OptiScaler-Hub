@@ -30,9 +30,9 @@ static partial class Core
     public static string GetPackage(Release latest, Action<double> progress, CancellationToken cancel = default(CancellationToken))
     {
         Directory.CreateDirectory(Home);
-        if (latest.Sha256.Length == 0) throw new Exception("GitHub liefert keine Prüfsumme für das Paket. Nichts installiert.");
+        if (latest.Sha256.Length == 0) throw new Exception(Lang.T("GitHub liefert keine Prüfsumme für das Paket. Nichts installiert.", "GitHub provides no checksum for the package. Nothing installed."));
         if (latest.Name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || latest.Name.StartsWith("."))
-            throw new Exception("Ungültiger Dateiname im Release: " + latest.Name);
+            throw new Exception(Lang.T("Ungültiger Dateiname im Release: {0}", "Invalid file name in the release: {0}", latest.Name));
         string file = Path.Combine(Home, latest.Name);
         // Reste abgebrochener Downloads; eine gerade laufende (anderer Aufruf) ist gesperrt und bleibt
         foreach (string old in Directory.GetFiles(Home, "*.part"))
@@ -49,7 +49,7 @@ static partial class Core
             // über Uri prüfen: ".." in der Adresse würde sonst aus dem Repo herausführen
             Uri from;
             if (!Uri.TryCreate(latest.Url, UriKind.Absolute, out from) || !from.AbsoluteUri.StartsWith(latest.Source.Url + "/releases/download/", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("Download-Adresse gehört nicht zu " + latest.Source.Url + " (umbenanntes Repo braucht ein App-Update): " + latest.Url);
+                throw new Exception(Lang.T("Download-Adresse gehört nicht zu {0} (umbenanntes Repo braucht ein App-Update): {1}", "Download address does not belong to {0} (a renamed repo needs an app update): {1}", latest.Source.Url, latest.Url));
             var req = (HttpWebRequest)WebRequest.Create(latest.Url);
             req.UserAgent = "optiscaler-hub";
             req.Timeout = 30000;
@@ -63,7 +63,7 @@ static partial class Core
                 using (var res = req.GetResponse())
                 {
                     // keine Größengrenze: der SHA-256 sichert den Inhalt
-                    if (res.ResponseUri.Scheme != Uri.UriSchemeHttps) throw new Exception("Download wurde auf http umgeleitet: " + latest.Url);
+                    if (res.ResponseUri.Scheme != Uri.UriSchemeHttps) throw new Exception(Lang.T("Download wurde auf http umgeleitet: {0}", "Download was redirected to http: {0}", latest.Url));
                     using (var input = res.GetResponseStream())
                     using (var output = File.Create(part))
                     {
@@ -93,12 +93,12 @@ static partial class Core
             if (!valid())
             {
                 File.Delete(file);
-                throw new Exception("SHA-256 des Downloads passt nicht zu GitHub. Datei gelöscht, nichts installiert.");
+                throw new Exception(Lang.T("SHA-256 des Downloads passt nicht zu GitHub. Datei gelöscht, nichts installiert.", "The SHA-256 of the download does not match GitHub. File deleted, nothing installed."));
             }
         }
         // Unbrauchbares Paket hier abweisen, bevor irgendein Spiel angefasst wird
         using (var z = ZipFile.OpenRead(file))
-            if (z.GetEntry("OptiScaler.dll") == null) throw new Exception("Das Paket enthält keine OptiScaler.dll. Nichts installiert.");
+            if (z.GetEntry("OptiScaler.dll") == null) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.dll. Nichts installiert.", "The package contains no OptiScaler.dll. Nothing installed."));
         foreach (string f in Directory.GetFiles(Home))
             if (latest.Source.Asset.IsMatch(Path.GetFileName(f)) && !string.Equals(f, file, StringComparison.OrdinalIgnoreCase)) File.Delete(f);
         return file;
@@ -132,7 +132,7 @@ static partial class Core
     {
         if (dll == null || !File.Exists(dll)) return;
         try { using (new FileStream(dll, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
-        catch (IOException) { throw new Exception("OptiScaler-DLL ist in Benutzung: Spiel läuft noch. Bitte beenden."); }
+        catch (IOException) { throw new Exception(Lang.T("OptiScaler-DLL ist in Benutzung: Spiel läuft noch. Bitte beenden.", "The OptiScaler DLL is in use: the game is still running. Please close it.")); }
         catch (UnauthorizedAccessException) { } // schreibgeschützt: entscheidet sich beim Verschieben
     }
 
@@ -232,11 +232,11 @@ static partial class Core
         using (var z = ZipFile.OpenRead(zip))
         {
             var entries = z.Entries.Where(e => e.Name != "" && IsF5Payload(e.FullName.Replace('/', '\\'))).ToList();
-            if (!entries.Any(e => e.FullName == "OptiScaler.dll")) throw new Exception("Das Paket enthält keine OptiScaler.dll.");
+            if (!entries.Any(e => e.FullName == "OptiScaler.dll")) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.dll.", "The package contains no OptiScaler.dll."));
             Func<ZipArchiveEntry, string> dest = e => e.FullName == "OptiScaler.dll" ? proxyName : e.FullName.Replace('/', '\\');
             foreach (var e in entries)
                 if (!Path.GetFullPath(Path.Combine(dir, dest(e))).StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    throw new Exception("Das Paket enthält einen Pfad außerhalb des Spielordners: " + e.FullName);
+                    throw new Exception(Lang.T("Das Paket enthält einen Pfad außerhalb des Spielordners: {0}", "The package contains a path outside the game folder: {0}", e.FullName));
             // erst prüfen, dann alte Dateien samt Liste nach backup\alt: ein unbrauchbares Paket lässt die Installation unangetastet
             string alt = Path.Combine(backup, "alt");
             var old = ReadManifest(dir, out oldApi).Where(f => Path.GetFullPath(Path.Combine(dir, f)).StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -293,14 +293,14 @@ static partial class Core
         IEnumerable<string> others = null)
     {
         if (plan.Proxy == null || plan.Proxy.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !plan.Proxy.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            throw new Exception("Ungültiger DLL-Name für OptiScaler: " + plan.Proxy);
+            throw new Exception(Lang.T("Ungültiger DLL-Name für OptiScaler: {0}", "Invalid DLL name for OptiScaler: {0}", plan.Proxy));
         bool withReShade = plan.ReShadeMode == "via" || plan.ReShadeMode == "separate";
         string reshadeName = plan.ReShadeMode == "via" ? "ReShade64.dll" : plan.ReShadeName;
         if (withReShade && (reshadeName == null || reshadeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !reshadeName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(reshadeName, plan.Proxy, StringComparison.OrdinalIgnoreCase)))
-            throw new Exception("Ungültiger DLL-Name für ReShade: " + reshadeName);
+            throw new Exception(Lang.T("Ungültiger DLL-Name für ReShade: {0}", "Invalid DLL name for ReShade: {0}", reshadeName));
         string running = RunningProcess(dir);
-        if (running != null) throw new Exception("Spiel läuft noch (" + running + "). Bitte beenden.");
+        if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
         MoveOldBackups(dir);
         Source before = InstalledSource(dir);
 
@@ -355,7 +355,7 @@ static partial class Core
             Proxy after = GetProxy(dir);
             // "kleiner", nicht "ungleich": Release v0.1.38 liefert eine DLL mit Dateiversion 0.1.38.1
             if (after.File == null || after.Version < latest.Version || !string.Equals(Path.GetFileName(after.File), plan.Proxy, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("Nach der Installation falsche Version oder falscher Name. Sicherung: " + backup);
+                throw new Exception(Lang.T("Nach der Installation falsche Version oder falscher Name. Sicherung: {0}", "Wrong version or wrong name after the installation. Backup: {0}", backup));
             ok = true;
         }
         finally
@@ -406,11 +406,11 @@ static partial class Core
             if (withReShade) m.Changes.RemoveAll(c => string.Equals(c.Section, "Plugins", StringComparison.OrdinalIgnoreCase) && string.Equals(c.Key, "LoadReshade", StringComparison.OrdinalIgnoreCase));
             report.Changes = m.Changes;
             int own = m.Changed + m.Kept;
-            if (own > 0) summary.Add(own == 1 ? "1 eigener INI-Wert übernommen" : own + " eigene INI-Werte übernommen");
+            if (own > 0) summary.Add(own == 1 ? Lang.T("1 eigener INI-Wert übernommen", "1 of your INI values kept") : Lang.T("{0} eigene INI-Werte übernommen", "{0} of your INI values kept", own));
             int check = m.Changes.Count(c => c.Kind == "conflict" || c.Kind == "gone");
-            if (check > 0) summary.Add((check == 1 ? "1 INI-Wert" : check + " INI-Werte") + " " + IniCheck);
+            if (check > 0) summary.Add((check == 1 ? Lang.T("1 INI-Wert", "1 INI value") : Lang.T("{0} INI-Werte", "{0} INI values", check)) + " " + IniCheck);
         }
-        else if (oldIni != null) summary.Add("alte INI gesichert in " + backup + ", nicht übernommen");
+        else if (oldIni != null) summary.Add(Lang.T("alte INI gesichert in {0}, nicht übernommen", "old INI backed up in {0}, not kept", backup));
         // Bericht für „Änderungen anzeigen“; scheitert das Schreiben, ist die Installation trotzdem fertig
         try { SaveReport(dir, report); } catch (Exception e) { Log("Bericht nicht gespeichert: " + e.Message); }
         if (withReShade)
@@ -418,15 +418,15 @@ static partial class Core
             File.Copy(reshadeDll, Path.Combine(dir, reshadeName), true);
             // Über OptiScaler geladen braucht ReShade LoadReshade=true; getrennt würde es sonst doppelt geladen.
             if (!SetLoadReshade(ini, plan.ReShadeMode == "via"))
-                summary.Add("LoadReshade fehlt in der OptiScaler.ini, bitte im OptiScaler-Overlay prüfen");
+                summary.Add(Lang.T("LoadReshade fehlt in der OptiScaler.ini, bitte im OptiScaler-Overlay prüfen", "LoadReshade is missing in OptiScaler.ini, please check it in the OptiScaler overlay"));
             CopyTree(effects, Path.Combine(dir, "reshade-shaders"));
             string reshadeIni = Path.Combine(dir, "ReShade.ini");
             if (!File.Exists(reshadeIni))
                 // SkipLoadingDisabledEffects: ReShade kompiliert nur die Effekte des Presets, installiert bleiben alle
                 File.WriteAllText(reshadeIni, "[GENERAL]\r\nEffectSearchPaths=.\\reshade-shaders\\Shaders\\**\r\nTextureSearchPaths=.\\reshade-shaders\\Textures\\**\r\nSkipLoadingDisabledEffects=1\r\n");
-            summary.Add("ReShade als " + reshadeName + " installiert");
+            summary.Add(Lang.T("ReShade als {0} installiert", "ReShade installed as {0}", reshadeName));
         }
-        if (parked.Count > 0) summary.Add(parked.Count == 1 ? "1 getauschte DLL behalten" : parked.Count + " getauschte DLLs behalten");
+        if (parked.Count > 0) summary.Add(parked.Count == 1 ? Lang.T("1 getauschte DLL behalten", "1 swapped DLL kept") : Lang.T("{0} getauschte DLLs behalten", "{0} swapped DLLs kept", parked.Count));
         string model = ModelStep(PinnedModel(), dir, others ?? new string[0]);
         if (model != null) summary.Add(model);
         return string.Join(", ", summary);
@@ -466,15 +466,15 @@ static partial class Core
     {
         Uri uri;
         if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new Exception("Nur https-Downloads erlaubt: " + url);
+            throw new Exception(Lang.T("Nur https-Downloads erlaubt: {0}", "Only https downloads are allowed: {0}", url));
         var req = (HttpWebRequest)WebRequest.Create(uri);
         req.UserAgent = "optiscaler-hub";
         req.Timeout = 60000;
         using (var res = req.GetResponse())
         {
             // Umleitungen dürfen ebenfalls nur auf https führen
-            if (res.ResponseUri.Scheme != Uri.UriSchemeHttps) throw new Exception("Download wurde auf http umgeleitet: " + url);
-            if (res.ContentLength > MaxDownload) throw new Exception("Download zu groß: " + url);
+            if (res.ResponseUri.Scheme != Uri.UriSchemeHttps) throw new Exception(Lang.T("Download wurde auf http umgeleitet: {0}", "Download was redirected to http: {0}", url));
+            if (res.ContentLength > MaxDownload) throw new Exception(Lang.T("Download zu groß: {0}", "Download too large: {0}", url));
             using (var input = res.GetResponseStream())
             using (var output = File.Create(file))
             {
@@ -483,7 +483,7 @@ static partial class Core
                 int n;
                 while ((n = input.Read(buf, 0, buf.Length)) > 0)
                 {
-                    if ((done += n) > MaxDownload) throw new Exception("Download zu groß: " + url);
+                    if ((done += n) > MaxDownload) throw new Exception(Lang.T("Download zu groß: {0}", "Download too large: {0}", url));
                     output.Write(buf, 0, n);
                 }
             }
@@ -494,7 +494,7 @@ static partial class Core
     static Match ReShadeSetup()
     {
         var m = Regex.Match(Fetch("https://reshade.me"), @"/downloads/(ReShade_Setup_(\d+(?:\.\d+)+)_Addon\.exe)");
-        if (!m.Success) throw new Exception("Download-Link auf reshade.me nicht gefunden.");
+        if (!m.Success) throw new Exception(Lang.T("Download-Link auf reshade.me nicht gefunden.", "Download link on reshade.me not found."));
         return m;
     }
 
@@ -507,25 +507,25 @@ static partial class Core
     // Liefert { ReShade64.dll, Effekt-Ordner }.
     public static string[] GetReShade(Action<string> status)
     {
-        status("Suche neueste ReShade-Version");
+        status(Lang.T("Suche neueste ReShade-Version", "Looking for the latest ReShade version"));
         Match m = ReShadeSetup();
         string root = Path.Combine(Home, "reshade");
         string dll = Path.Combine(root, m.Groups[2].Value, "ReShade64.dll");
         if (!File.Exists(dll))
         {
-            status("Lade ReShade " + m.Groups[2].Value);
+            status(Lang.T("Lade ReShade {0}", "Downloading ReShade {0}", m.Groups[2].Value));
             Directory.CreateDirectory(Path.GetDirectoryName(dll));
             string setup = Path.Combine(root, m.Groups[1].Value);
             Fetch("https://reshade.me/downloads/" + m.Groups[1].Value, setup);
             string why = CheckReShadeSetup(setup);
-            if (why != null) { File.Delete(setup); throw new Exception("ReShade-Setup abgelehnt: " + why + ". Nichts installiert."); }
+            if (why != null) { File.Delete(setup); throw new Exception(Lang.T("ReShade-Setup abgelehnt: {0}. Nichts installiert.", "ReShade setup rejected: {0}. Nothing installed.", why)); }
             // erst unter .tmp entpacken und prüfen: ein Abbruch hinterlässt sonst eine halbe DLL, die als fertig gilt
             string tmp = dll + ".tmp";
             if (File.Exists(tmp)) File.Delete(tmp);
             byte[] data = File.ReadAllBytes(setup);
             using (var z = OpenAppendedZip(data, SignedLength(data))) z.GetEntry("ReShade64.dll").ExtractToFile(tmp);
             File.Delete(setup);
-            if (FileVersionInfo.GetVersionInfo(tmp).ProductName != "ReShade") { File.Delete(tmp); throw new Exception("Die geladene Datei ist kein ReShade."); }
+            if (FileVersionInfo.GetVersionInfo(tmp).ProductName != "ReShade") { File.Delete(tmp); throw new Exception(Lang.T("Die geladene Datei ist kein ReShade.", "The downloaded file is not ReShade.")); }
             File.Move(tmp, dll);
             foreach (string old in Directory.GetDirectories(root).Where(d => Regex.IsMatch(Path.GetFileName(d), @"^\d") && d != Path.GetDirectoryName(dll)))
                 Directory.Delete(old, true);
@@ -551,13 +551,13 @@ static partial class Core
     static string CheckReShadeSetup(string setup)
     {
         int result = VerifyTrust(setup);
-        if (result == unchecked((int)0x800B0100)) return "nicht signiert";
-        if (result == unchecked((int)0x80096010)) return "Signatur passt nicht zum Inhalt (Datei verändert)";
-        if (result != 0 && result != unchecked((int)0x800B0109)) return "Signatur ungültig (Code 0x" + result.ToString("X8") + ")";
+        if (result == unchecked((int)0x800B0100)) return Lang.T("nicht signiert", "not signed");
+        if (result == unchecked((int)0x80096010)) return Lang.T("Signatur passt nicht zum Inhalt (Datei verändert)", "Signature does not match the content (file modified)");
+        if (result != 0 && result != unchecked((int)0x800B0109)) return Lang.T("Signatur ungültig (Code 0x{0})", "Signature invalid (code 0x{0})", result.ToString("X8"));
         string thumb;
         try { thumb = new System.Security.Cryptography.X509Certificates.X509Certificate2(System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(setup)).Thumbprint; }
-        catch (CryptographicException) { return "Unterzeichner nicht lesbar"; }
-        return string.Equals(thumb, ReShadeThumbprint, StringComparison.OrdinalIgnoreCase) ? null : "fremdes Zertifikat (" + thumb + ")";
+        catch (CryptographicException) { return Lang.T("Unterzeichner nicht lesbar", "Signer not readable"); }
+        return string.Equals(thumb, ReShadeThumbprint, StringComparison.OrdinalIgnoreCase) ? null : Lang.T("fremdes Zertifikat ({0})", "unexpected certificate ({0})", thumb);
     }
 
     // Beginn der Zertifikatstabelle einer signierten exe. Was dahinter liegt, deckt die Signatur nicht ab.
@@ -566,7 +566,7 @@ static partial class Core
         int header = BitConverter.ToInt32(pe, 0x3C);
         int securityDir = header + 24 + (BitConverter.ToUInt16(pe, header + 24) == 0x20B ? 144 : 128); // PE32+ oder PE32
         int table = BitConverter.ToInt32(pe, securityDir);
-        if (table <= 0 || table > pe.Length) throw new Exception("Das ReShade-Setup hat keine Zertifikatstabelle.");
+        if (table <= 0 || table > pe.Length) throw new Exception(Lang.T("Das ReShade-Setup hat keine Zertifikatstabelle.", "The ReShade setup has no certificate table."));
         return table;
     }
 
@@ -577,9 +577,9 @@ static partial class Core
         int eocd = -1;
         for (int i = end - 22; i >= Math.Max(0, end - 65557) && eocd < 0; i--)
             if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 5 && data[i + 3] == 6) eocd = i;
-        if (eocd < 0) throw new Exception("Im ReShade-Setup wurde kein Archiv gefunden.");
+        if (eocd < 0) throw new Exception(Lang.T("Im ReShade-Setup wurde kein Archiv gefunden.", "No archive found in the ReShade setup."));
         int start = eocd - BitConverter.ToInt32(data, eocd + 12) - BitConverter.ToInt32(data, eocd + 16);
-        if (start < 0) throw new Exception("Das Archiv im ReShade-Setup ist beschädigt.");
+        if (start < 0) throw new Exception(Lang.T("Das Archiv im ReShade-Setup ist beschädigt.", "The archive in the ReShade setup is damaged."));
         return new ZipArchive(new MemoryStream(data, start, end - start), ZipArchiveMode.Read);
     }
 
@@ -601,17 +601,17 @@ static partial class Core
         foreach (var pk in packages.Where(x => x.ContainsKey("DownloadUrl")))
         {
             string name = pk.ContainsKey("PackageName") ? pk["PackageName"] : pk["DownloadUrl"];
-            status("Lade ReShade-Effekte (" + (done + failed + 1) + " von " + packages.Count + "): " + name);
+            status(Lang.T("Lade ReShade-Effekte ({0} von {1}): {2}", "Downloading ReShade effects ({0} of {1}): {2}", done + failed + 1, packages.Count, name));
             string zip = Path.Combine(Path.GetTempPath(), "oshub-" + Guid.NewGuid().ToString("N") + ".zip");
             string tmp = zip + ".d";
             try
             {
                 // die offizielle Liste nennt nur github.com; ein anderer Host hieße, die Liste wurde verändert
-                if (!pk["DownloadUrl"].StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) throw new Exception("Quelle liegt nicht auf github.com: " + pk["DownloadUrl"]);
+                if (!pk["DownloadUrl"].StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) throw new Exception(Lang.T("Quelle liegt nicht auf github.com: {0}", "Source is not on github.com: {0}", pk["DownloadUrl"]));
                 Fetch(pk["DownloadUrl"], zip);
                 // shortcut: prüft die im ZIP angegebenen Größen, nicht die tatsächlich entpackten Bytes
                 using (var z = ZipFile.OpenRead(zip))
-                    if (z.Entries.Sum(e => e.Length) > 4 * MaxDownload) throw new Exception("Effektpaket entpackt zu groß: " + name);
+                    if (z.Entries.Sum(e => e.Length) > 4 * MaxDownload) throw new Exception(Lang.T("Effektpaket entpackt zu groß: {0}", "Effect pack too large when unpacked: {0}", name));
                 ZipFile.ExtractToDirectory(zip, tmp); // .NET weist Pfade außerhalb des Ziels ab
                 string[] fx = Directory.GetFiles(tmp, "*.fx", SearchOption.AllDirectories);
                 string shaders = Directory.EnumerateDirectories(tmp, "Shaders", SearchOption.AllDirectories).FirstOrDefault()
@@ -626,7 +626,7 @@ static partial class Core
                 {
                     string rel = (pk.ContainsKey(key) ? pk[key] : fallback).Replace(@".\reshade-shaders\", "").TrimStart('.', '\\');
                     string full = Path.GetFullPath(Path.Combine(fresh, rel));
-                    if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new Exception("Zielpfad außerhalb: " + rel);
+                    if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new Exception(Lang.T("Zielpfad außerhalb: {0}", "Target path outside the folder: {0}", rel));
                     return full;
                 };
                 if (shaders != null) CopyTree(shaders, dest("InstallPath", "Shaders"));
@@ -640,10 +640,10 @@ static partial class Core
                 if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
             }
         }
-        if (done == 0) throw new Exception("Keines der ReShade-Effektpakete ließ sich laden.");
+        if (done == 0) throw new Exception(Lang.T("Keines der ReShade-Effektpakete ließ sich laden.", "None of the ReShade effect packs could be downloaded."));
         if (Directory.Exists(target)) Directory.Delete(target, true);
         Directory.Move(fresh, target);
-        status(done + " Effektpakete geladen" + (failed > 0 ? ", " + failed + " nicht erreichbar" : ""));
+        status(Lang.T("{0} Effektpakete geladen", "{0} effect packs downloaded", done) + (failed > 0 ? Lang.T(", {0} nicht erreichbar", ", {0} unreachable", failed) : ""));
     }
 
     // Groß-/Kleinschreibung egal; needle muss klein geschrieben sein.
@@ -752,7 +752,7 @@ static partial class Core
             // Entfernen: Uninstaller unverändert in der Sicherung, nicht gestartet, Spielordner frei
             string note = Uninstall(game, m);
             string gone = Directory.GetDirectories(Path.Combine(game, BackupDir)).Single();
-            check(note.StartsWith(Legacy.Name + " entfernt") && File.ReadAllText(Path.Combine(gone, @"altbestand\unins000.exe")) == "x"
+            check(note.StartsWith("Fremde Installation entfernt") && File.ReadAllText(Path.Combine(gone, @"altbestand\unins000.exe")) == "x"
                 && !File.Exists(Path.Combine(game, "unins000.exe")) && !File.Exists(Path.Combine(game, "unins000.dat")) && ForeignInstalled(game) == null, "DLSS Unlocked nicht sauber entfernt: " + note);
             DeleteTestDir(Path.Combine(game, BackupDir));
             bool refused = false;
@@ -859,8 +859,8 @@ static partial class Core
     public static string RemoveReShade(string dir)
     {
         string running = RunningProcess(dir);
-        if (running != null) throw new Exception("Spiel läuft noch (" + running + "). Bitte beenden.");
-        if (FindReShade(dir) == null) throw new Exception("Kein ReShade in diesem Ordner.");
+        if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
+        if (FindReShade(dir) == null) throw new Exception(Lang.T("Kein ReShade in diesem Ordner.", "No ReShade in this folder."));
         MoveOldBackups(dir);
         string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"), "ReShade");
         Directory.CreateDirectory(backup);
@@ -880,7 +880,7 @@ static partial class Core
             Directory.Move(d, Path.Combine(backup, Path.GetFileName(d)));
             moved++;
         }
-        return "ReShade entfernt (" + moved + " Einträge), gesichert in " + backup;
+        return Lang.T("ReShade entfernt ({0} Einträge), gesichert in {1}", "ReShade removed ({0} entries), backed up in {1}", moved, backup);
     }
 
     static bool IsDll(string name)
@@ -902,11 +902,11 @@ static partial class Core
     public static string RestoreReShade(string dir)
     {
         string running = RunningProcess(dir);
-        if (running != null) throw new Exception("Spiel läuft noch (" + running + "). Bitte beenden.");
-        if (FindReShade(dir) != null) throw new Exception("Im Spielordner liegt schon ein ReShade.");
+        if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
+        if (FindReShade(dir) != null) throw new Exception(Lang.T("Im Spielordner liegt schon ein ReShade.", "There is already a ReShade in the game folder."));
         MoveOldBackups(dir);
         string backup = ReShadeBackup(dir);
-        if (backup == null) throw new Exception("Keine Sicherung mit ReShade gefunden.");
+        if (backup == null) throw new Exception(Lang.T("Keine Sicherung mit ReShade gefunden.", "No backup containing ReShade found."));
         bool via = false;
         var moves = new List<KeyValuePair<string, string>>();
         // erst alle Ziele prüfen, dann verschieben: ein belegter Name lässt alles, wie es ist
@@ -917,9 +917,9 @@ static partial class Core
             // ReShade64.dll lädt nur OptiScaler
             if (File.Exists(f) && string.Equals(Path.GetFileName(f), "ReShade64.dll", StringComparison.OrdinalIgnoreCase)) via = true;
             if (via && GetProxy(dir).File == null)
-                throw new Exception("ReShade wurde über OptiScaler geladen. Erst OptiScaler installieren, dann zurückholen.");
+                throw new Exception(Lang.T("ReShade wurde über OptiScaler geladen. Erst OptiScaler installieren, dann zurückholen.", "ReShade was loaded through OptiScaler. Install OptiScaler first, then restore it."));
             if (File.Exists(to) || Directory.Exists(to) || moves.Any(m => string.Equals(m.Value, to, StringComparison.OrdinalIgnoreCase)))
-                throw new Exception(Path.GetFileName(to) + " liegt schon im Spielordner. Nichts zurückgeholt, Sicherung: " + backup);
+                throw new Exception(Lang.T("{0} liegt schon im Spielordner. Nichts zurückgeholt, Sicherung: {1}", "{0} is already in the game folder. Nothing restored, backup: {1}", Path.GetFileName(to), backup));
             moves.Add(new KeyValuePair<string, string>(f, to));
         }
         foreach (var m in moves)
@@ -930,11 +930,11 @@ static partial class Core
         // leere Sicherung aufräumen; der Zeitstempel-Ordner bleibt, wenn darin noch etwas liegt
         try { Directory.Delete(backup); Directory.Delete(Path.GetDirectoryName(backup)); }
         catch (IOException) { }
-        string note = "ReShade zurückgeholt (" + moves.Count + " Einträge)";
+        string note = Lang.T("ReShade zurückgeholt ({0} Einträge)", "ReShade restored ({0} entries)", moves.Count);
         if (!via) return note;
         string ini = Path.Combine(dir, "OptiScaler.ini");
-        return note + (File.Exists(ini) && SetLoadReshade(ini, true) ? ", als ReShade64.dll über OptiScaler geladen"
-            : ", als ReShade64.dll; LoadReshade fehlt in der OptiScaler.ini, bitte im OptiScaler-Overlay prüfen");
+        return note + (File.Exists(ini) && SetLoadReshade(ini, true) ? Lang.T(", als ReShade64.dll über OptiScaler geladen", ", as ReShade64.dll, loaded through OptiScaler")
+            : Lang.T(", als ReShade64.dll; LoadReshade fehlt in der OptiScaler.ini, bitte im OptiScaler-Overlay prüfen", ", as ReShade64.dll; LoadReshade is missing in OptiScaler.ini, please check it in the OptiScaler overlay"));
     }
 
     // Uninstaller von DLSS Unlocked (Altbestand), nur zur Erkennung, nie starten: ein GOG-Spiel hat oft einen eigenen unins000.exe.
@@ -988,15 +988,15 @@ static partial class Core
     static string RemoveForeign(string dir, Model model)
     {
         string foreign = ForeignInstalled(dir);
-        if (foreign == null) throw new Exception("Keine Installation von OptiScaler in diesem Ordner.");
+        if (foreign == null) throw new Exception(Lang.T("Keine Installation von OptiScaler in diesem Ordner.", "No OptiScaler installation in this folder."));
         foreach (string f in ForeignDlls(dir)) CheckNotLoaded(f);
         MoveOldBackups(dir);
         string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
         var moved = new List<KeyValuePair<string, string>>();
         try { MoveForeign(dir, null, backup, moved, model ?? PinnedModel(), false); }
         catch (Exception) { RollBack(dir, moved); throw; }
-        if (ForeignInstalled(dir) != null) throw new Exception("Entfernen unvollständig, im Spielordner liegt noch " + foreign + ". Sicherung: " + backup);
-        return foreign + " entfernt. Die Dateien liegen in " + Path.Combine(backup, "altbestand");
+        if (ForeignInstalled(dir) != null) throw new Exception(Lang.T("Entfernen unvollständig, im Spielordner liegt noch eine fremde Installation. Sicherung: {0}", "Removal incomplete, a third-party installation is still in the game folder. Backup: {0}", backup));
+        return Lang.T("Fremde Installation entfernt. Die Dateien liegen in {0}", "Third-party installation removed. The files are in {0}", Path.Combine(backup, "altbestand"));
     }
 
     // Fremde Installation nach backup\altbestand (vor dem Entpacken oder beim Entfernen); über moved, damit ein Fehlschlag alles zurückrollt.
@@ -1132,7 +1132,7 @@ static partial class Core
     static string Uninstall(string dir, Model model)
     {
         string running = RunningProcess(dir);
-        if (running != null) throw new Exception("Spiel läuft noch (" + running + "). Bitte beenden.");
+        if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
         Source source = InstalledSource(dir);
         if (source == null) return RemoveForeign(dir, model);
         CheckNotLoaded(GetProxy(dir).File);
@@ -1151,7 +1151,7 @@ static partial class Core
         foreach (string aside in new[] { Path.Combine(dir, ModelName + ".ungeprueft"), Path.Combine(dir, "OptiScaler", "streamline", ModelName + ".ungeprueft"),
                 Path.Combine(dir, "OptiScaler", "streamline", "sl.dlss_nr.dll.ungeprueft") })
             if (File.Exists(aside)) File.Delete(aside);
-        if (GetProxy(dir).File != null) throw new Exception("Deinstallation unvollständig, die OptiScaler-DLL ist noch da.");
-        return source.Name + " deinstalliert. Deine INI liegt in " + backup;
+        if (GetProxy(dir).File != null) throw new Exception(Lang.T("Deinstallation unvollständig, die OptiScaler-DLL ist noch da.", "Uninstall incomplete, the OptiScaler DLL is still there."));
+        return Lang.T("{0} deinstalliert. Deine INI liegt in {1}", "{0} uninstalled. Your INI is in {1}", source.Name, backup);
     }
 }

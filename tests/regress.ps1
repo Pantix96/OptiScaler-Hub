@@ -94,7 +94,7 @@ if ($haveModel) {
 '--- 4c: fremde OptiScaler-Installation von Hand (OptiScaler.asi, Setup-Skript-Reste) entfernen; spieleigene DLLs bleiben'
 Copy-Item "$g1\winmm.dll" "$g5\OptiScaler.asi"; Copy-Item "$env:WINDIR\System32\dbghelp.dll" "$g5\dbghelp.dll"
 foreach ($f in 'OptiScaler.ini', 'OptiScaler.log', 'Remove_OptiScaler.bat', 'OptiScaler\plugins\OptiPatcher.asi', 'Licenses\a.txt', 'libxess.dll') { New-Item -ItemType Directory (Split-Path "$g5\$f") -Force | Out-Null; [IO.File]::WriteAllText("$g5\$f", 'x') }
-$u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^OptiScaler entfernt') "fremdes OptiScaler entfernt: $u"
+$u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^Fremde Installation entfernt') "fremdes OptiScaler entfernt: $u"
 $alt = @(Get-ChildItem "$g5\.optiscaler-hub-backups" -Directory -Recurse -Filter 'altbestand')
 Check ($alt.Count -eq 1 -and (Ver "$($alt[0].FullName)\OptiScaler.asi") -ne '' -and (Test-Path "$($alt[0].FullName)\Remove_OptiScaler.bat") -and (Test-Path "$($alt[0].FullName)\OptiScaler\plugins\OptiPatcher.asi")) 'OptiScaler.asi, Skript und OptiScaler\ unter altbestand\'
 Check (-not (Test-Path "$g5\OptiScaler.asi") -and -not (Test-Path "$g5\OptiScaler.ini") -and -not (Test-Path "$g5\OptiScaler") -and (Test-Path "$g5\dbghelp.dll") -and (Test-Path "$g5\libxess.dll") -and (Test-Path "$g5\Licenses\a.txt")) 'Spielordner frei, dbghelp.dll, libxess.dll und Licenses\ bleiben'
@@ -102,7 +102,7 @@ Run '--uninstall', $g5 | Out-Null; Check ($code -eq 1) 'zweites Entfernen ohne I
 $enabler = $env:OSHUB_TEST_ENABLER   # optional: Pfad zu einer echten version.dll von DLSS Enabler, wird nur gelesen und kopiert
 if ($enabler -and (Test-Path -LiteralPath $enabler)) {
   Copy-Item -LiteralPath $enabler "$g5\version.dll"; [IO.File]::WriteAllText("$g5\dlss-enabler.ini", 'x')
-  $u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^DLSS Enabler entfernt' -and -not (Test-Path "$g5\version.dll") -and -not (Test-Path "$g5\dlss-enabler.ini")) "DLSS Enabler entfernt: $u"
+  $u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^Fremde Installation entfernt' -and -not (Test-Path "$g5\version.dll") -and -not (Test-Path "$g5\dlss-enabler.ini")) "DLSS Enabler entfernt: $u"
 } else { 'übersprungen: DLSS Enabler (keine Vorlage auf diesem PC)' }
 
 '--- 4d: F5 über ein von Hand installiertes OptiScaler: Altes nach altbestand\, getauschte DLL in OptiScaler\ bleibt'

@@ -8,7 +8,7 @@ windows desktop (C# 5, WPF, one portable exe, no installer; not web, not mobile)
 
 ## Users
 
-- Heute: ein Nutzer auf dem eigenen Spiele-PC, Sprache Deutsch.
+- Heute: ein Nutzer auf dem eigenen Spiele-PC. Oberfläche auf Deutsch und Englisch (Wahl beim ersten Start, umstellbar in den Einstellungen; seit 2026-11-29).
 - Später: Veröffentlichung für andere PC-Spieler ist geplant (Antwort des Nutzers, 2026-11-16). Texte und Aussehen müssen für Fremde ohne Vorwissen verständlich sein.
 
 ## Job
@@ -35,4 +35,3 @@ Eine App statt mehrerer Werkzeuge: Sie verbindet den OptiScaler-Installer mit ei
 ## Offen
 
 - Zeichen der App für die Veröffentlichung.
-- Englische Fassung der Texte.

@@ -155,17 +155,17 @@ static partial class Core
     public static string CheckSignature(string file, string tech)
     {
         string signer = DllSigner(tech);
-        if (signer == null) return "unbekannte Technik " + tech;
-        if (!File.Exists(file)) return "Datei fehlt";
+        if (signer == null) return Lang.T("unbekannte Technik {0}", "unknown technology {0}", tech);
+        if (!File.Exists(file)) return Lang.T("Datei fehlt", "file is missing");
         int result = VerifyTrust(file);
-        if (result == unchecked((int)0x800B0100)) return "nicht signiert";
-        if (result == unchecked((int)0x80096010)) return "Signatur passt nicht zum Inhalt (Datei verändert)";
-        if (result != 0) return "Signatur ungültig (Code 0x" + result.ToString("X8") + ")";
+        if (result == unchecked((int)0x800B0100)) return Lang.T("nicht signiert", "not signed");
+        if (result == unchecked((int)0x80096010)) return Lang.T("Signatur passt nicht zum Inhalt (Datei verändert)", "signature does not match the content (file changed)");
+        if (result != 0) return Lang.T("Signatur ungültig (Code 0x{0})", "invalid signature (code 0x{0})", result.ToString("X8"));
         string subject;
         try { subject = X509Certificate.CreateFromSignedFile(file).Subject; }
-        catch (System.Security.Cryptography.CryptographicException) { return "Unterzeichner nicht lesbar"; }
+        catch (System.Security.Cryptography.CryptographicException) { return Lang.T("Unterzeichner nicht lesbar", "signer not readable"); }
         if (!Regex.IsMatch(subject, @"(^|,\s*)O=" + Regex.Escape(signer) + @"(,|$)"))
-            return "falscher Unterzeichner (" + subject + "), erwartet " + signer;
+            return Lang.T("falscher Unterzeichner ({0}), erwartet {1}", "wrong signer ({0}), expected {1}", subject, signer);
         return null;
     }
 
@@ -220,7 +220,7 @@ static partial class Core
 
     static List<DllFinding> DllScan(string dir, ICollection<string> techs, Dictionary<string, DllInfo> list)
     {
-        if (!Directory.Exists(dir)) throw new Exception("Ordner nicht gefunden: " + dir);
+        if (!Directory.Exists(dir)) throw new Exception(Lang.T("Ordner nicht gefunden: {0}", "Folder not found: {0}", dir));
         // was OptiScaler mitgebracht hat, gehört dem OptiScaler-Paket
         string api;
         var own = new HashSet<string>(ReadManifest(dir, out api).Select(f => Path.GetFullPath(Path.Combine(dir, f))), StringComparer.OrdinalIgnoreCase);
@@ -239,13 +239,15 @@ static partial class Core
             found.Add(new DllFinding
             {
                 Path = f, Name = info.Name, Tech = info.Tech, Have = have, Want = info.Version,
-                Skip = have == null ? (InUse(f) ? DllInUse : "Version unlesbar") : have >= info.Version ? "aktuell" : null
+                Skip = have == null ? (InUse(f) ? DllInUse : Lang.T("Version unlesbar", "version not readable")) : have >= info.Version ? DllCurrent : null
             });
         }
         return found;
     }
 
-    const string DllInUse = "in Benutzung (Spiel läuft?)";
+    // angezeigt und verglichen (Skip): Eigenschaften, damit beides dieselbe Sprache hat
+    static string DllInUse { get { return Lang.T("in Benutzung (Spiel läuft?)", "in use (is the game running?)"); } }
+    static string DllCurrent { get { return Lang.T("aktuell", "up to date"); } }
     // OptiScaler\ und beide Sicherungsordner (der alte bis zum Umzug) liefern keine Spiel-DLLs
     static readonly string NotGameDll = @"(^|\\)(OptiScaler|" + Regex.Escape(BackupDir) + "|" + Regex.Escape(Legacy.BackupDir) + @")\\";
 
@@ -270,7 +272,7 @@ static partial class Core
         string file = Path.Combine(DllDir, info.Name);
         if (!File.Exists(file) || FileDllVersion(file) != info.Version)
         {
-            if (progress != null) progress("Lade " + info.Name + " " + info.Version + " …");
+            if (progress != null) progress(Lang.T("Lade {0} {1} …", "Downloading {0} {1} …", info.Name, info.Version));
             Directory.CreateDirectory(DllDir);
             string tmp = file + ".download";
             try
@@ -282,11 +284,11 @@ static partial class Core
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
         }
         Version got = FileDllVersion(file);
-        string why = got != info.Version ? "Version " + got + " passt nicht zur Liste (" + info.Version + ")" : CheckSignature(file, info.Tech);
+        string why = got != info.Version ? Lang.T("Version {0} passt nicht zur Liste ({1})", "version {0} does not match the list ({1})", got, info.Version) : CheckSignature(file, info.Tech);
         if (why != null)
         {
             File.Delete(file);
-            throw new Exception(info.Name + " abgelehnt: " + why + ". Aus dem Cache gelöscht.");
+            throw new Exception(Lang.T("{0} abgelehnt: {1}. Aus dem Cache gelöscht.", "{0} rejected: {1}. Deleted from the cache.", info.Name, why));
         }
         return file;
     }
@@ -297,16 +299,16 @@ static partial class Core
         var r = new DllResult();
         string ac = evenWithAntiCheat ? null : AntiCheat(dir);
         // ohne geladene Sperrliste wird nichts ersetzt
-        if (!File.Exists(Path.Combine(DllDir, "whitelist.csv"))) r.Skipped.Add("Sperrliste nicht geladen (kein Netz?)");
-        else if (DllBlocked(dir)) r.Skipped.Add("Spiel steht auf der Sperrliste von DLSS Updater");
-        else if (LoadState().dllSkip.Contains(dir, StringComparer.OrdinalIgnoreCase)) r.Skipped.Add("Spiel ist von DLL-Updates ausgeschlossen");
-        else if (ac != null) r.Skipped.Add("Anti-Cheat (" + ac + "): nur einzeln nach Rückfrage");
+        if (!File.Exists(Path.Combine(DllDir, "whitelist.csv"))) r.Skipped.Add(Lang.T("Sperrliste nicht geladen (kein Netz?)", "Block list not loaded (no network?)"));
+        else if (DllBlocked(dir)) r.Skipped.Add(Lang.T("Spiel steht auf der Sperrliste von DLSS Updater", "Game is on the DLSS Updater block list"));
+        else if (LoadState().dllSkip.Contains(dir, StringComparer.OrdinalIgnoreCase)) r.Skipped.Add(Lang.T("Spiel ist von DLL-Updates ausgeschlossen", "Game is excluded from DLL updates"));
+        else if (ac != null) r.Skipped.Add(Lang.T("Anti-Cheat ({0}): nur einzeln nach Rückfrage", "Anti-cheat ({0}): only one by one after confirmation", ac));
         if (r.Skipped.Count > 0) return r;
         MoveOldBackups(dir);
         var list = DllManifest(false);
         foreach (DllFinding f in DllScan(dir, techs, list))
         {
-            if (f.Skip == "aktuell") continue;
+            if (f.Skip == DllCurrent) continue;
             if (f.Skip != null) { r.Skipped.Add(f.Path + ": " + f.Skip); continue; }
             string backup = Path.ChangeExtension(f.Path, ".dlsss"), tmp = f.Path + ".tmp";
             bool madeBackup = false;
@@ -316,7 +318,7 @@ static partial class Core
                 // Statuszeile: vor dem Tausch „Pfad: alt → neu“, beim Download mit „lädt …“
                 string step = f.Path + ": " + Short(f.Have) + " → " + Short(f.Want);
                 if (progress != null) progress(step);
-                string src = DllFile(list[f.Name], progress == null ? null : (Action<string>)(t => progress(step + ", lädt …")));
+                string src = DllFile(list[f.Name], progress == null ? null : (Action<string>)(t => progress(step + Lang.T(", lädt …", ", downloading …"))));
                 if (!File.Exists(backup)) { File.Copy(f.Path, backup); madeBackup = true; }
                 File.Copy(src, tmp, true);
                 File.Replace(tmp, f.Path, null);
@@ -346,7 +348,7 @@ static partial class Core
     // Alle Sicherungen im Suchbereich von DllScan, ohne OptiScaler\ und Sicherungsordner
     public static List<DllBackup> DllBackups(string dir)
     {
-        if (!Directory.Exists(dir)) throw new Exception("Ordner nicht gefunden: " + dir);
+        if (!Directory.Exists(dir)) throw new Exception(Lang.T("Ordner nicht gefunden: {0}", "Folder not found: {0}", dir));
         string root = DllRoot(dir);
         return Walk(root, "*.dlsss", 8)
             .Where(b => !b.EndsWith(".dll.dlsss", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(b.Substring(root.Length), NotGameDll, RegexOptions.IgnoreCase))
@@ -364,7 +366,7 @@ static partial class Core
     public static void DllRestoreFile(string backup)
     {
         if (!backup.EndsWith(".dlsss", StringComparison.OrdinalIgnoreCase) || backup.EndsWith(".dll.dlsss", StringComparison.OrdinalIgnoreCase))
-            throw new Exception("Keine Sicherung dieser App: " + backup);
+            throw new Exception(Lang.T("Keine Sicherung dieser App: {0}", "Not a backup from this app: {0}", backup));
         string dll = SwappedDll(backup);
         if (File.Exists(dll)) File.Replace(backup, dll, null);
         else File.Move(backup, dll);
@@ -381,7 +383,7 @@ static partial class Core
             {
                 DllRestoreFile(b.Backup);
                 r.Restored++;
-                r.Done.Add(b.Dll + ": Original zurück");
+                r.Done.Add(b.Dll + Lang.T(": Original zurück", ": original restored"));
             }
             catch (Exception e) { r.Errors.Add(b.Dll + ": " + e.Message); }
         }

@@ -5,5 +5,4 @@ static class Legacy
     public const string Asi = @"plugins\dlss-unlocked.asi";
     public const string SetupPattern = "dlss-unlocked-setup-*.exe";
     public const string BackupDir = ".dlss-unlocked-backups"; // früherer Sicherungsordner in Spielordnern
-    public const string Shown = Name + " (Altbestand, nicht von dieser App)";
 }

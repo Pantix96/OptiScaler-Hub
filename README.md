@@ -9,7 +9,8 @@ DLSS-, FSR- und XeSS-Dateien der Spiele auf den neuesten Stand und stellst die D
 NVIDIA-Treiber ein. Bevor die App eine Datei im Spielordner ersetzt, sichert sie die alte, sodass
 du Änderungen am Spiel zurücknehmen kannst.
 
-Die Oberfläche ist auf Deutsch.
+Die Oberfläche gibt es auf Deutsch und Englisch. Beim ersten Start wählst du die Sprache, ändern
+kannst du sie später in den Einstellungen (gilt ab dem nächsten Start).
 
 Kein Fork: Die App enthält keinen Code von OptiScaler F5. Sie lädt dessen offizielle Releases und
 installiert sie. Alle Rechte am Paket liegen bei seinen Autoren, siehe [Quellen](#quellen).
@@ -28,9 +29,10 @@ installiert sie. Alle Rechte am Paket liegen bei seinen Autoren, siehe [Quellen]
 2. Die exe in einen beliebigen Ordner legen und starten. Es gibt kein Setup: Die App läuft aus
    jedem Ordner, kopiert sich nicht und legt weder einen Startmenü-Eintrag noch einen Eintrag
    unter „Apps“ an.
-3. Spiele hinzufügen: „Spiele suchen“ in den Einstellungen findet installierte Spiele mit DLSS, FSR
-   oder XeSS aus Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen eigenen
-   Bibliotheksordnern. Einzelne Spiele nimmst du mit „Spiel hinzufügen“ (Plus-Symbol oben) auf,
+3. Spiele hinzufügen: Bei jedem Start sucht die App installierte Spiele mit DLSS, FSR oder XeSS aus
+   Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen eigenen
+   Bibliotheksordnern und nimmt neue in die Liste auf; aus der Liste entfernte Spiele bleiben draußen.
+   „Spiele suchen“ in den Einstellungen startet dieselbe Suche von Hand. Einzelne Spiele nimmst du mit „Spiel hinzufügen“ (Plus-Symbol oben) auf,
    indem du ihre EXE auswählst.
 4. Auf der Karte eines Spiels „Installieren“ wählen. Die App schlägt Grafik-Schnittstelle und
    DLL-Namen vor, du kannst beides ändern.
@@ -56,12 +58,12 @@ Reiter OptiScaler ein; die App zeigt dort die erkannten Werte und eine Empfehlun
 
 ### Fremde Installationen erkennen und entfernen
 
-Die App erkennt OptiScaler, das von Hand oder mit einem anderen Werkzeug installiert wurde. Sie
-findet es unter jedem der üblichen Proxy-Namen, als `OptiScaler.asi` oder als altes `nvngx.dll`.
-Auch DLSS Enabler und DLSS Unlocked erkennt sie. Die Spielkarte zeigt, was gefunden wurde.
+Die App erkennt Installationen, die nicht von ihr stammen, etwa OptiScaler, das von Hand oder mit
+einem anderen Werkzeug installiert wurde. Sie findet es unter jedem der üblichen Proxy-Namen, als
+`OptiScaler.asi` oder als altes `nvngx.dll`. Die Spielkarte zeigt dann „Fremde Installation“.
 
-„Deinstallieren“ verschiebt die Dateien einer solchen Installation nach
-`.optiscaler-hub-backups\<Zeit>\altbestand` im Spielordner. Gelöscht wird nichts, und den
+„Deinstallieren“ entfernt eine solche Installation und sichert dabei ihre Dateien (auch eine
+`OptiScaler.ini`) nach `.optiscaler-hub-backups\<Zeit>\altbestand` im Spielordner. Gelöscht wird nichts, und den
 Uninstaller des fremden Werkzeugs startet die App nie; sie lädt keines dieser Werkzeuge herunter
 und führt nichts davon aus. Eine F5-Installation räumt eine fremde
 Installation vorher auf dieselbe Weise beiseite. Welche Datei zu einer Mod gehört, liest die App aus
@@ -69,10 +71,11 @@ der Versionsinfo; spieleigene DLLs wie das `dbghelp.dll` von Windows bleiben des
 
 ### Modell-Datei für Neural Rendering
 
-F5 braucht für Neural Rendering die Datei `nvngx_dlssnr.dll`. Die App lädt sie nie herunter. Wie du
-sie bekommst, steht in der Anleitung von F5:
+F5 braucht für Neural Rendering die Datei `nvngx_dlssnr.dll`. Die App lädt sie nie herunter und
+liefert sie nicht mit. Du bekommst sie im [Discord von RenoDX](https://discord.com/invite/renodx).
+Welche Fassung zu deiner Grafikkarte passt, steht in der Anleitung von F5:
 [INSTALL-DLSSNR.md](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass/blob/main/INSTALL-DLSSNR.md)
-(auch in den Einstellungen verlinkt). In den Einstellungen wählst du die Datei unter
+(beides auch in den Einstellungen verlinkt). In den Einstellungen wählst du die Datei unter
 „Modell-Datei wählen…“ aus.
 
 Die App nimmt nur drei bekannte Fassungen an und erkennt sie allein an der SHA-256:
@@ -137,6 +140,7 @@ jedem Abruf sieht jeder dieser Dienste deine IP-Adresse.
 | Dialog zur Steam-Zuordnung eines Spiels | `store.steampowered.com` | der vorbelegte Spielname und was du ins Suchfeld tippst |
 | Installieren, Aktualisieren | `github.com`, `raw.githubusercontent.com`, `reshade.me` und die Download-Server, auf die GitHub weiterleitet | nichts über dich: Pakete, DLLs, ReShade, Effektpakete |
 | Klick auf einen GitHub-Link | `github.com` (im Browser) | nichts über dich |
+| Klick auf „Discord von RenoDX“ | `discord.com` (im Browser) | nichts über dich |
 | Klick auf „Auf Deutsch übersetzen“ | `translate.google.com` (im Browser) | der Text der Release-Notizen |
 
 Steam erfährt also, welche Spiele ohne Steam-Nummer in deiner Liste stehen.

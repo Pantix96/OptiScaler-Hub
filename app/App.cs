@@ -66,7 +66,7 @@ class GameRow : INotifyPropertyChanged
     public bool Missing, Working, Busy, AnyRelease, NoUpscaler;
     public string Foreign; // fremde Installation (Name), in Read gesetzt
     public bool Checking; // GitHub-Prüfung läuft: nur Installieren, Wechseln und Entfernen von Dateien warten
-    public string Note = "", Error = "", WorkText = "Wird installiert";
+    public string Note = "", Error = "", WorkText = Lang.T("Wird installiert", "Installing");
 
     public bool Outdated { get { return !Missing && Installed != null && Latest != null && Installed < Latest; } }
     public bool Absent { get { return !Missing && Installed == null; } }
@@ -76,11 +76,11 @@ class GameRow : INotifyPropertyChanged
         get
         {
             if (Working) return WorkText;
-            if (Missing) return "Ordner fehlt";
-            if (Absent) return Foreign != null ? "Fremde Installation" : "Nicht installiert";
-            if (Unchecked) return "Nicht geprüft";
-            if (Latest == null) return "Installiert";
-            return Outdated ? "Update" : "Aktuell";
+            if (Missing) return Lang.T("Ordner fehlt", "Folder missing");
+            if (Absent) return Foreign != null ? Lang.T("Fremde Installation", "Third-party installation") : Lang.T("Nicht installiert", "Not installed");
+            if (Unchecked) return Lang.T("Nicht geprüft", "Not checked");
+            if (Latest == null) return Lang.T("Installiert", "Installed");
+            return Outdated ? Lang.T("Update", "Update") : Lang.T("Aktuell", "Up to date");
         }
     }
     // Neueste Version der Quelle unbekannt (GitHub nicht erreichbar): weder "aktuell" noch "Update" behaupten
@@ -88,15 +88,15 @@ class GameRow : INotifyPropertyChanged
     // Statuspunkt auf dem Cover und Kante der angehobenen Karte: Rot Fehler, Bernstein Update da, Grau nicht installiert, sonst Grün
     public Brush DotBrush { get { return Error != "" || Missing ? Red : Working ? White : PillLoad ? Amber : Absent || Unchecked ? Muted : Green; } }
     // Tooltip des Punkts mit der OptiScaler-Version: in der Markenzeile ist dafür kein Platz
-    public string DotState { get { return Error != "" ? "Fehler" : PillLoad && !Outdated ? "Update da: DLSS-Dateien" : StatusText; } }
+    public string DotState { get { return Error != "" ? Lang.T("Fehler", "Error") : PillLoad && !Outdated ? Lang.T("Update da: DLSS-Dateien", "Update available: DLSS files") : StatusText; } }
     public string DotTip
     {
-        get { return Installed == null ? DotState : DotState + " · " + SourceText + " " + Core.Short(Installed) + (Outdated ? ", neu: " + Core.Short(Latest) : ""); }
+        get { return Installed == null ? DotState : DotState + " · " + SourceText + " " + Core.Short(Installed) + (Outdated ? Lang.T(", neu: ", ", new: ") + Core.Short(Latest) : ""); }
     }
     // Kante in Ruhe: mit Update gedämpft bernsteinfarben, sonst weiß 13 %
     public Brush EdgeBrush { get { return PillLoad ? AmberEdge : Edge; } }
     public string UpdateHint { get { return Outdated ? Core.Short(Installed) + " → " + Core.Short(Latest) : null; } }
-    public string SourceText { get { return Source != null ? Source.Name : Foreign == global::Legacy.Name ? global::Legacy.Shown : Foreign != null ? Foreign + " (nicht von dieser App)" : "Kein Paket"; } }
+    public string SourceText { get { return Source != null ? Source.Name : Foreign != null ? Lang.T("Fremde Installation (nicht von dieser App)", "Third-party installation (not from this app)") : Lang.T("Kein Paket", "No package"); } }
     // Technik-Marken unter dem Namen (Kürzel und Punktfarbe), aus dem DLL-Scan; Streamline zählt zu DLSS
     public List<KeyValuePair<string, Brush>> Techs { get; set; }
     public static List<KeyValuePair<string, Brush>> TechMarks(IEnumerable<string> found)
@@ -105,7 +105,7 @@ class GameRow : INotifyPropertyChanged
         var marks = new[] { new KeyValuePair<string, Brush>("DLSS", Green), new KeyValuePair<string, Brush>("FSR", RedDot), new KeyValuePair<string, Brush>("XeSS", Blue) };
         return marks.Where(m => set.Contains(m.Key)).ToList();
     }
-    public string LauncherText { get { return Launcher; } }
+    public string LauncherText { get { return AppText.TabText(Launcher); } }
 
     // Kapsel unter dem Bild: „Installieren“ und „Laden“ handeln, sonst zeigt sie nur den Stand
     public bool PillInstall { get { return !Working && Absent && AnyRelease; } }
@@ -113,11 +113,11 @@ class GameRow : INotifyPropertyChanged
     public bool PillActive { get { return PillLoad || PillInstall; } }
     public Visibility PillVisibility { get { return PillActive ? Visibility.Visible : Visibility.Collapsed; } }
     public bool CanPill { get { return !PillActive || CanInstall; } }
-    public string PillText { get { return PillLoad ? "Laden" : PillInstall ? "Installieren" : StatusText; } }
+    public string PillText { get { return PillLoad ? Lang.T("Laden", "Download") : PillInstall ? Lang.T("Installieren", "Install") : StatusText; } }
     public Brush PillBack { get { return PillLoad ? Green : Chosen; } }
     public Brush PillFore
     {
-        get { return PillLoad ? Ink : PillInstall ? White : StatusText == "Aktuell" ? StatusGreen : Working ? White : Missing ? Red : Muted; }
+        get { return PillLoad ? Ink : PillInstall ? White : StatusText == Lang.T("Aktuell", "Up to date") ? StatusGreen : Working ? White : Missing ? Red : Muted; }
     }
     public string PillHint
     {
@@ -143,8 +143,8 @@ class GameRow : INotifyPropertyChanged
     public Visibility UpdateLineVisibility { get { return UpdateLine == "" ? Visibility.Collapsed : Visibility.Visible; } }
     // Namen für Screenreader: sonst hieße jeder Kartenknopf gleich
     public string PillName { get { return PillText + ": " + Name; } }
-    public string MenuName { get { return "Weitere Aktionen: " + Name; } }
-    public string PageName { get { return "Spielseite: " + Name; } }
+    public string MenuName { get { return Lang.T("Weitere Aktionen: ", "More actions: ") + Name; } }
+    public string PageName { get { return Lang.T("Spielseite: ", "Game page: ") + Name; } }
     public override string ToString() { return Name; }
 
     // Auswahl mehrerer Spiele: MainView.SyncSelection setzt beides
@@ -152,8 +152,8 @@ class GameRow : INotifyPropertyChanged
     public static bool AnySelected; // Häkchen auf allen Karten sichtbar
     public bool Selecting { get { return AnySelected; } }
     public Visibility SelectedVisibility { get { return Selected ? Visibility.Visible : Visibility.Collapsed; } }
-    public string SelectName { get { return "Auswählen: " + Name; } }
-    public string SelectStatus { get { return Selected ? "gewählt" : ""; } }
+    public string SelectName { get { return Lang.T("Auswählen: ", "Select: ") + Name; } }
+    public string SelectStatus { get { return Selected ? Lang.T("gewählt", "selected") : ""; } }
 
     public string Launcher = "Eigene"; // Reiter der Karte
     public bool Hidden; // gehört nicht zum gewählten Reiter
@@ -166,8 +166,8 @@ class GameRow : INotifyPropertyChanged
     {
         get
         {
-            return Error != "" ? Error : Note != "" ? Note : GameUpdated && Installed != null ? "Spiel wurde seit der Installation aktualisiert"
-                : Absent && NoUpscaler && (Techs == null || Techs.Count == 0) ? "Kein DLSS/FSR/XeSS gefunden (kann eingebaut sein)" : ""; // widerspräche sonst den Marken
+            return Error != "" ? Error : Note != "" ? Note : GameUpdated && Installed != null ? Lang.T("Spiel wurde seit der Installation aktualisiert", "Game was updated since installation")
+                : Absent && NoUpscaler && (Techs == null || Techs.Count == 0) ? Lang.T("Kein DLSS/FSR/XeSS gefunden (kann eingebaut sein)", "No DLSS/FSR/XeSS found (may be built in)") : ""; // widerspräche sonst den Marken
         }
     }
     public Visibility NoteVisibility { get { return NoteText == "" ? Visibility.Collapsed : Visibility.Visible; } }
@@ -355,6 +355,7 @@ partial class MainView
     {
         using (var xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
             win = (Window)XamlReader.Load(xaml);
+        Lang.Translate(win);
         Scale(win);
         Find<Border>("Backdrop").Background = LoadBackdrop();
         latestText = Find<TextBlock>("LatestText");
@@ -517,7 +518,7 @@ partial class MainView
             if (rows.Any(r => r.Working))
             {
                 e.Cancel = true;
-                Status("Installation läuft, bitte warten.", true);
+                Status(Lang.T("Installation läuft, bitte warten.", "An installation is running, please wait."), true);
                 return;
             }
             // frisch laden und nur die Fensterfelder ändern: ein Aufruf mit --update kann die Liste inzwischen geändert haben
@@ -625,12 +626,12 @@ partial class MainView
         gamePage.DataContext = row;
         row.PropertyChanged += OnPageChanged;
         gameTabs.Children.Clear();
-        string[] keys = { "overview", "optiscaler", "dlls", "driver", "more" }, labels = { "Übersicht", "OptiScaler", "DLSS-Dateien", "Treiber", "Mehr" };
+        string[] keys = { "overview", "optiscaler", "dlls", "driver", "more" }, labels = { Lang.T("Übersicht", "Overview"), "OptiScaler", Lang.T("DLSS-Dateien", "DLSS files"), Lang.T("Treiber", "Driver"), Lang.T("Mehr", "More") };
         for (int i = 0; i < keys.Length; i++)
         {
             if (keys[i] == "driver" && !nvOk) continue;
             var b = new Button { Content = labels[i], Tag = "game-tab", CommandParameter = keys[i], Style = (Style)win.Resources["Tab"] };
-            AutomationProperties.SetName(b, "Spielreiter: " + labels[i]);
+            AutomationProperties.SetName(b, Lang.T("Spielreiter: ", "Game tab: ") + labels[i]);
             gameTabs.Children.Add(b);
         }
         FillGameTab();
@@ -656,7 +657,7 @@ partial class MainView
             bool on = (string)b.CommandParameter == gameTab;
             b.Background = on ? GameRow.Chosen : Brushes.Transparent;
             b.Foreground = on ? GameRow.White : GameRow.Muted;
-            AutomationProperties.SetItemStatus(b, on ? "gewählt" : "");
+            AutomationProperties.SetItemStatus(b, on ? Lang.T("gewählt", "selected") : "");
         }
         gameTabHost.Children.Clear();
         gameRefresh = null;
@@ -670,7 +671,7 @@ partial class MainView
         {
             // ohne Spielordner gesperrt (HasDir)
             bool missing = page.Missing;
-            if (missing) gameTabHost.Children.Add(new TextBlock { Text = "Der Spielordner fehlt.", Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap });
+            if (missing) gameTabHost.Children.Add(new TextBlock { Text = Lang.T("Der Spielordner fehlt.", "The game folder is missing."), Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap });
             else
             {
                 // eigenes Panel: liest der Treiber noch, wenn der Reiter wechselt, hängt EditNvPreset nichts mehr an
@@ -689,8 +690,8 @@ partial class MainView
         if (can) EditFrameGen(page, GlassBox());
         else gameTabHost.Children.Add(new TextBlock
         {
-            Text = page.Missing ? "Der Spielordner fehlt." : !page.HasIni ? "Erst OptiScaler installieren, dann lässt sich Frame Generation einstellen."
-                : "Gerade läuft eine Aktion. Danach lässt sich Frame Generation hier einstellen.",
+            Text = page.Missing ? Lang.T("Der Spielordner fehlt.", "The game folder is missing.") : !page.HasIni ? Lang.T("Erst OptiScaler installieren, dann lässt sich Frame Generation einstellen.", "Install OptiScaler first, then you can set up Frame Generation.")
+                : Lang.T("Gerade läuft eine Aktion. Danach lässt sich Frame Generation hier einstellen.", "An action is running. After it, you can set up Frame Generation here."),
             Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap
         });
         gameRefresh = () => { if (page.CanFrameGen != can && (gameDirty == null || !gameDirty())) FillGameTab(); };
@@ -707,7 +708,7 @@ partial class MainView
     // Reiterwechsel, „Zurück“ und Esc: ungespeicherte Änderungen nicht still verwerfen
     bool LeaveTab()
     {
-        return gameDirty == null || !gameDirty() || Confirm("Änderungen verwerfen?", "Die Änderungen in diesem Reiter sind nicht gespeichert.", "Verwerfen");
+        return gameDirty == null || !gameDirty() || Confirm(Lang.T("Änderungen verwerfen?", "Discard changes?"), Lang.T("Die Änderungen in diesem Reiter sind nicht gespeichert.", "The changes in this tab are not saved."), Lang.T("Verwerfen", "Discard"));
     }
 
     void OnPageChanged(object sender, PropertyChangedEventArgs e) { RefreshGame(); }
@@ -720,7 +721,7 @@ partial class MainView
         // API der Installation wie in CurrentJob; ohne eigenes Paket die erkannte
         string installedApi = r.Source == null ? null : GameRow.ApiName(Core.ManifestApi(r.Dir) ?? "DX12");
         gameSub.Text = (r.Installed == null ? r.StatusText : r.SourceText + " " + Core.Short(r.Installed)) + " · "
-            + (installedApi ?? (r.Apis == null ? "API wird erkannt" : r.MainApi == null ? "Keine API" : GameRow.ApiName(r.MainApi)));
+            + (installedApi ?? (r.Apis == null ? Lang.T("API wird erkannt", "Detecting API") : r.MainApi == null ? Lang.T("Keine API", "No API") : GameRow.ApiName(r.MainApi)));
         FillStatus(r, installedApi);
         FillFileMarks(r);
         if (gameRefresh != null) gameRefresh();
@@ -730,9 +731,9 @@ partial class MainView
     // (wie InstallDialog); alle erkannten APIs stehen in der Übersicht
     void FillStatus(GameRow r, string installedApi)
     {
-        string api = installedApi ?? (r.Apis == null ? "Wird erkannt" : GameRow.ApiName(r.MainApi ?? "DX12"));
-        string[] labels = { "Paket", "Version", "Zustand", installedApi != null ? "Installiert für" : "Vorschlag" };
-        string[] values = { r.SourceText, r.Installed == null ? "–" : Core.Short(r.Installed) + (r.Outdated ? ", neu: " + Core.Short(r.Latest) : ""), r.DotState, api };
+        string api = installedApi ?? (r.Apis == null ? Lang.T("Wird erkannt", "Detecting") : GameRow.ApiName(r.MainApi ?? "DX12"));
+        string[] labels = { Lang.T("Paket", "Package"), "Version", Lang.T("Zustand", "State"), installedApi != null ? Lang.T("Installiert für", "Installed for") : Lang.T("Vorschlag", "Suggestion") };
+        string[] values = { r.SourceText, r.Installed == null ? "–" : Core.Short(r.Installed) + (r.Outdated ? Lang.T(", neu: ", ", new: ") + Core.Short(r.Latest) : ""), r.DotState, api };
         statusInfo.Children.Clear();
         statusInfo.RowDefinitions.Clear();
         for (int i = 0; i < labels.Length; i++)
@@ -754,8 +755,8 @@ partial class MainView
     void FillFileMarks(GameRow r)
     {
         fileMarks.Children.Clear();
-        string none = r.Missing ? "Der Spielordner fehlt." : r.DllFound == null ? "Wird gelesen …" : r.Techs == null ? "Nicht durchsucht: Lesefehler im Spielordner." : r.DllLocked ? "Nicht durchsucht: ausgeschlossen oder gesperrt."
-            : r.DllFound.Count == 0 ? "Keine DLSS-, FSR-, XeSS-, Streamline- oder DirectStorage-Dateien gefunden." : null;
+        string none = r.Missing ? Lang.T("Der Spielordner fehlt.", "The game folder is missing.") : r.DllFound == null ? Lang.T("Wird gelesen …", "Reading …") : r.Techs == null ? Lang.T("Nicht durchsucht: Lesefehler im Spielordner.", "Not scanned: read error in the game folder.") : r.DllLocked ? Lang.T("Nicht durchsucht: ausgeschlossen oder gesperrt.", "Not scanned: excluded or locked.")
+            : r.DllFound.Count == 0 ? Lang.T("Keine DLSS-, FSR-, XeSS-, Streamline- oder DirectStorage-Dateien gefunden.", "No DLSS, FSR, XeSS, Streamline or DirectStorage files found.") : null;
         if (none != null) { fileMarks.Children.Add(new TextBlock { Text = none, Foreground = GameRow.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap }); return; }
         foreach (var g in r.DllFound.GroupBy(f => f.Tech).OrderBy(g => Array.IndexOf(Core.DllTechs, g.Key)))
         {
@@ -801,7 +802,7 @@ partial class MainView
         {
             info.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var top = new Thickness(0, i == 0 ? 0 : 8, 24, 0);
-            var l = new TextBlock { Text = labels[i], Foreground = GameRow.Muted, Margin = top };
+            var l = new TextBlock { Text = AppText.OverviewLabel(labels[i]), Foreground = GameRow.Muted, Margin = top };
             var v = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top.Top, 0, 0) };
             Grid.SetRow(l, i);
             Grid.SetRow(v, i);
@@ -815,26 +816,26 @@ partial class MainView
         Func<string, TextBlock> row = k => values.ContainsKey(k) ? values[k] : spare;
         gameTabHost.Children.Add(new Border { Style = (Style)win.Resources["Card"], Child = info });
         // Installieren nur ohne Paket; „pill“ installiert, solange PillInstall gilt (Freigabe unten)
-        var install = PageAction("pill", "Installieren", "Installieren", "OptiScaler in dieses Spiel bringen. Paket, Grafik-API und ReShade wählst du davor.", null);
-        var change = PageAction("switch", "Installation ändern (Paket, API, ReShade)", "Ändern", "Anderes Paket, andere Grafik-API oder ReShade dazu oder weg.", "CanSwitch");
-        var prev = PageAction("previous", "Vorherige Version installieren", "Installieren", "Eine ältere Version desselben Pakets, falls die neue Probleme macht. Die OptiScaler.ini wird vorher gesichert.", "CanPrevious");
-        PageAction("changes", "Änderungen des letzten Updates", "Anzeigen", "Welche INI-Werte übernommen, vom Update geändert oder zu prüfen sind, und was die Version neu macht. Deutsch oder Englisch.", "HasDir");
-        PageAction("open", "Ordner öffnen", "Öffnen", "Zeigt den Spielordner im Explorer.", "HasDir");
-        var uninstall = PageAction("uninstall", "Deinstallieren", "Deinstallieren", "Entfernt OptiScaler aus dem Spiel, auch eine fremde Installation wie DLSS Enabler oder DLSS Unlocked. Die OptiScaler.ini wird vorher gesichert, das Spiel bleibt in der Liste.", "CanUninstall");
+        var install = PageAction("pill", Lang.T("Installieren", "Install"), Lang.T("Installieren", "Install"), Lang.T("OptiScaler in dieses Spiel bringen. Grafik-API und ReShade wählst du davor.", "Add OptiScaler to this game. You pick the graphics API and ReShade first."), null);
+        var change = PageAction("switch", Lang.T("Installation ändern (API, ReShade)", "Change installation (API, ReShade)"), Lang.T("Ändern", "Change"), Lang.T("Andere Grafik-API oder ReShade dazu oder weg.", "A different graphics API, or add or remove ReShade."), "CanSwitch");
+        var prev = PageAction("previous", Lang.T("Vorherige Version installieren", "Install previous version"), Lang.T("Installieren", "Install"), Lang.T("Eine ältere Version desselben Pakets, falls die neue Probleme macht. Die OptiScaler.ini wird vorher gesichert.", "An older version of the same package, in case the new one causes problems. The OptiScaler.ini is backed up first."), "CanPrevious");
+        PageAction("changes", Lang.T("Änderungen des letzten Updates", "What's new in the last update"), Lang.T("Anzeigen", "Show"), Lang.T("Welche INI-Werte übernommen, vom Update geändert oder zu prüfen sind, und was die Version neu macht. Deutsch oder Englisch.", "Which INI values were kept, changed by the update or need checking, and what is new in the version. German or English."), "HasDir");
+        PageAction("open", Lang.T("Ordner öffnen", "Open folder"), Lang.T("Öffnen", "Open"), Lang.T("Zeigt den Spielordner im Explorer.", "Shows the game folder in Explorer."), "HasDir");
+        var uninstall = PageAction("uninstall", Lang.T("Deinstallieren", "Uninstall"), Lang.T("Deinstallieren", "Uninstall"), Lang.T("Entfernt OptiScaler aus dem Spiel, auch eine fremde Installation. Die OptiScaler.ini wird vorher gesichert, das Spiel bleibt in der Liste.", "Removes OptiScaler from the game, including a third-party installation. The OptiScaler.ini is backed up first, and the game stays in the list."), "CanUninstall");
         ((Button)((DockPanel)uninstall.Child).Children[0]).Foreground = GameRow.Red;
         var installButton = (Button)((DockPanel)install.Child).Children[0];
         gameRefresh = () =>
         {
             var r = page;
             row("Paket").Text = r.Installed == null ? r.StatusText
-                : r.SourceText + ": installiert " + Core.Short(r.Installed) + (r.Latest == null ? "" : ", verfügbar " + Core.Short(r.Latest)) + " · " + r.StatusText;
-            row("Erkannte APIs").Text = r.Apis == null ? "Wird erkannt" : r.Apis.Count == 0 ? "Keine gefunden. Ist das der Ordner mit der Spiel-EXE?" : string.Join(", ", r.Apis.Select(GameRow.ApiName));
-            row("ReShade").Text = r.ReShade == null ? (r.ReShadeBackup != null ? "Nicht installiert, Sicherung vorhanden" : "Nicht installiert")
-                : "Installiert als " + System.IO.Path.GetFileName(r.ReShade) + (r.ReShadeVersion == null ? "" : ", Version " + Core.Short(r.ReShadeVersion))
-                    + (r.ReShadeOutdated ? ", neu: " + Core.Short(GameRow.ReShadeLatest) : "");
-            row("Ordner").Text = r.Dir + (r.Missing ? " (fehlt)" : "");
-            row("Launcher").Text = r.Launcher;
-            row("Hinweis").Text = r.NoteText == "" ? "Keiner" : r.NoteText;
+                : r.SourceText + Lang.T(": installiert ", ": installed ") + Core.Short(r.Installed) + (r.Latest == null ? "" : Lang.T(", verfügbar ", ", available ") + Core.Short(r.Latest)) + " · " + r.StatusText;
+            row("Erkannte APIs").Text = r.Apis == null ? Lang.T("Wird erkannt", "Detecting") : r.Apis.Count == 0 ? Lang.T("Keine gefunden. Ist das der Ordner mit der Spiel-EXE?", "None found. Is this the folder with the game EXE?") : string.Join(", ", r.Apis.Select(GameRow.ApiName));
+            row("ReShade").Text = r.ReShade == null ? (r.ReShadeBackup != null ? Lang.T("Nicht installiert, Sicherung vorhanden", "Not installed, backup available") : Lang.T("Nicht installiert", "Not installed"))
+                : Lang.T("Installiert als ", "Installed as ") + System.IO.Path.GetFileName(r.ReShade) + (r.ReShadeVersion == null ? "" : Lang.T(", Version ", ", version ") + Core.Short(r.ReShadeVersion))
+                    + (r.ReShadeOutdated ? Lang.T(", neu: ", ", new: ") + Core.Short(GameRow.ReShadeLatest) : "");
+            row("Ordner").Text = r.Dir + (r.Missing ? Lang.T(" (fehlt)", " (missing)") : "");
+            row("Launcher").Text = r.LauncherText;
+            row("Hinweis").Text = r.NoteText == "" ? Lang.T("Keiner", "None") : r.NoteText;
             row("Hinweis").Foreground = r.NoteText == "" ? GameRow.Muted : r.NoteBrush;
             install.Visibility = r.Absent ? Visibility.Visible : Visibility.Collapsed;
             change.Visibility = prev.Visibility = r.Absent ? Visibility.Collapsed : Visibility.Visible;
@@ -844,13 +845,13 @@ partial class MainView
 
     void FillMore()
     {
-        PageAction("rename", "Name ändern", "Ändern", "Eigener Name in der Liste. Leer lassen: wieder der Name aus Steam oder dem Ordner.", null);
-        PageAction("cover", "Bild ändern", "Ändern", "Bild aus dem Steam-Store suchen oder eine eigene Bilddatei wählen.", "CanAct");
-        PageAction("cover-reset", "Standardbild verwenden", "Zurücksetzen", "Verwirft das gewählte Bild und den Namen aus dem Store.", "CanAct", "CustomCoverVisibility");
-        PageAction("reshade-update", "ReShade aktualisieren", "Aktualisieren", "Neueste ReShade-Version unter dem bisherigen Dateinamen, zusammen mit einem anstehenden OptiScaler-Update.", "CanInstall", "ReShadeUpdateVisibility");
-        PageAction("reshade-restore", "ReShade wiederherstellen", "Wiederherstellen", "Holt das zuletzt entfernte ReShade aus der Sicherung zurück.", "CanInstall", "ReShadeRestoreVisibility");
-        PageAction("reshade", "ReShade entfernen", "Entfernen", "Verschiebt ReShade samt Shadern, Add-ons und Einstellungen in die Sicherung.", "CanRemoveReShade", "ReShadeVisibility");
-        PageAction("remove", "Aus der Liste entfernen", "Entfernen", "Installierte Dateien bleiben im Spiel. Zurück in die Liste: „Spiel hinzufügen“ und die EXE wählen.", "CanAct");
+        PageAction("rename", Lang.T("Name ändern", "Change name"), Lang.T("Ändern", "Change"), Lang.T("Eigener Name in der Liste. Leer lassen: wieder der Name aus Steam oder dem Ordner.", "Your own name in the list. Leave empty to use the name from Steam or the folder again."), null);
+        PageAction("cover", Lang.T("Bild ändern", "Change cover image"), Lang.T("Ändern", "Change"), Lang.T("Bild aus dem Steam-Store suchen oder eine eigene Bilddatei wählen.", "Search the Steam store for an image or pick your own image file."), "CanAct");
+        PageAction("cover-reset", Lang.T("Standardbild verwenden", "Use default image"), Lang.T("Zurücksetzen", "Reset"), Lang.T("Verwirft das gewählte Bild und den Namen aus dem Store.", "Discards the chosen image and the name from the store."), "CanAct", "CustomCoverVisibility");
+        PageAction("reshade-update", Lang.T("ReShade aktualisieren", "Update ReShade"), Lang.T("Aktualisieren", "Update"), Lang.T("Neueste ReShade-Version unter dem bisherigen Dateinamen, zusammen mit einem anstehenden OptiScaler-Update.", "Latest ReShade version under the existing file name, together with a pending OptiScaler update."), "CanInstall", "ReShadeUpdateVisibility");
+        PageAction("reshade-restore", Lang.T("ReShade wiederherstellen", "Restore ReShade"), Lang.T("Wiederherstellen", "Restore"), Lang.T("Holt das zuletzt entfernte ReShade aus der Sicherung zurück.", "Brings the ReShade you removed last back from the backup."), "CanInstall", "ReShadeRestoreVisibility");
+        PageAction("reshade", Lang.T("ReShade entfernen", "Remove ReShade"), Lang.T("Entfernen", "Remove"), Lang.T("Verschiebt ReShade samt Shadern, Add-ons und Einstellungen in die Sicherung.", "Moves ReShade with its shaders, add-ons and settings into the backup."), "CanRemoveReShade", "ReShadeVisibility");
+        PageAction("remove", Lang.T("Aus der Liste entfernen", "Remove from list"), Lang.T("Entfernen", "Remove"), Lang.T("Installierte Dateien bleiben im Spiel. Zurück in die Liste: „Spiel hinzufügen“ und die EXE wählen.", "Installed files stay in the game. To get it back in the list: “Add game” and pick the EXE."), "CanAct");
     }
 
     // Alle Dateien des Spiels mit Versionen; liest im Hintergrund neu, wenn eine Aktion endet oder sich der DLL-Stand der Karte ändert
@@ -866,21 +867,21 @@ partial class MainView
             bar.Children.Add(b);
             return b;
         };
-        var all = add("dlls", "Alle aktualisieren", null);
-        add("dlls-restore", "Zurückholen", "CanDlls");
-        add("backups", "Sicherungen anzeigen", "HasDir");
+        var all = add("dlls", Lang.T("Alle aktualisieren", "Update all"), null);
+        add("dlls-restore", Lang.T("Zurückholen", "Restore"), "CanDlls");
+        add("backups", Lang.T("Sicherungen anzeigen", "Show backups"), "HasDir");
         gameTabHost.Children.Add(bar);
         var skip = new CheckBox { Tag = "dll-skip", Style = (Style)win.Resources["Switch"], VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(skip, "Von DLL-Updates ausschließen");
+        AutomationProperties.SetName(skip, Lang.T("Von DLL-Updates ausschließen", "Exclude from DLL updates"));
         skip.SetBinding(ToggleButton.IsCheckedProperty, new System.Windows.Data.Binding("DllExcluded") { Mode = System.Windows.Data.BindingMode.OneWay });
         skip.SetBinding(UIElement.IsEnabledProperty, "CanAct");
         DockPanel.SetDock(skip, Dock.Right);
         var text = new StackPanel { Margin = new Thickness(0, 0, 20, 0) };
-        text.Children.Add(new TextBlock { Text = "Von DLL-Updates ausschließen", FontSize = 14, FontWeight = FontWeights.SemiBold });
-        text.Children.Add(new TextBlock { Text = "„Alle aktualisieren“ und das Laden über die Karte lassen die Dateien dieses Spiels dann aus.", Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        text.Children.Add(new TextBlock { Text = Lang.T("Von DLL-Updates ausschließen", "Exclude from DLL updates"), FontSize = 14, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = Lang.T("„Alle aktualisieren“ und das Laden über die Karte lassen die Dateien dieses Spiels dann aus.", "“Update all” and downloading from the card then skip the files of this game."), Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         gameTabHost.Children.Add(new Border { Style = (Style)win.Resources["Card"], Child = new DockPanel { Children = { skip, text } } });
         var files = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        files.Children.Add(new TextBlock { Text = "Liest die Dateien …", Foreground = GameRow.Muted });
+        files.Children.Add(new TextBlock { Text = Lang.T("Liest die Dateien …", "Reading the files …"), Foreground = GameRow.Muted });
         gameTabHost.Children.Add(files);
 
         int pending = 0; // Updates in den gewählten Techniken, wie sie „Alle aktualisieren“ ersetzen würde
@@ -913,21 +914,21 @@ partial class MainView
             files.Children.Clear();
             bool locked = excluded || blocked;
             // ohne Update kein rot-grünes „alt → neu“: die Karte zeigt die Version und den Grund in Grau
-            if (locked && found != null) foreach (var f in found.Where(f => f.Skip == null)) f.Skip = blocked ? "gesperrt" : "ausgeschlossen";
+            if (locked && found != null) foreach (var f in found.Where(f => f.Skip == null)) f.Skip = blocked ? Lang.T("gesperrt", "locked") : Lang.T("ausgeschlossen", "excluded");
             pending = locked || found == null ? 0 : found.Count(f => f.Skip == null && (techs == null || techs.Contains(f.Tech)));
             var notes = new List<string>();
-            if (ac != null) notes.Add("Anti-Cheat erkannt: " + ac + ". Online kann eine veränderte Spieldatei zu einer Sperre führen; vor dem Aktualisieren kommt eine Rückfrage.");
-            if (blocked) notes.Add("Das Spiel steht auf der Sperrliste von DLSS Updater: Dateien werden nicht ersetzt.");
-            else if (excluded) notes.Add("Von DLL-Updates ausgeschlossen: Dateien werden nicht ersetzt.");
+            if (ac != null) notes.Add(Lang.T("Anti-Cheat erkannt: ", "Anti-cheat detected: ") + ac + Lang.T(". Online kann eine veränderte Spieldatei zu einer Sperre führen; vor dem Aktualisieren kommt eine Rückfrage.", ". Online, a modified game file can get you banned; you are asked before updating."));
+            if (blocked) notes.Add(Lang.T("Das Spiel steht auf der Sperrliste von DLSS Updater: Dateien werden nicht ersetzt.", "The game is on the block list of DLSS Updater: files are not replaced."));
+            else if (excluded) notes.Add(Lang.T("Von DLL-Updates ausgeschlossen: Dateien werden nicht ersetzt.", "Excluded from DLL updates: files are not replaced."));
             note.Text = string.Join("\n", notes);
             note.Visibility = notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (error != null) files.Children.Add(new TextBlock { Text = error, Foreground = GameRow.Red, TextWrapping = TextWrapping.Wrap });
-            else if (found.Count == 0) files.Children.Add(new TextBlock { Text = "Keine DLSS-, FSR-, XeSS-, Streamline- oder DirectStorage-Dateien gefunden.", Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap });
+            else if (found.Count == 0) files.Children.Add(new TextBlock { Text = Lang.T("Keine DLSS-, FSR-, XeSS-, Streamline- oder DirectStorage-Dateien gefunden.", "No DLSS, FSR, XeSS, Streamline or DirectStorage files found."), Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap });
             else DllCards(files, null, found, (tech, list) =>
             {
                 if (locked || !list.Any(f => f.Skip == null)) return null;
-                var b = new Button { Content = "Aktualisieren", Tag = "dlls-tech", CommandParameter = tech, Style = (Style)win.Resources["Quiet"], Padding = new Thickness(12, 4, 12, 4) };
-                AutomationProperties.SetName(b, "Aktualisieren: " + tech);
+                var b = new Button { Content = Lang.T("Aktualisieren", "Update"), Tag = "dlls-tech", CommandParameter = tech, Style = (Style)win.Resources["Quiet"], Padding = new Thickness(12, 4, 12, 4) };
+                AutomationProperties.SetName(b, Lang.T("Aktualisieren: ", "Update: ") + tech);
                 b.SetBinding(UIElement.IsEnabledProperty, "CanDlls");
                 return b;
             });
@@ -936,7 +937,7 @@ partial class MainView
         refresh = () =>
         {
             var r = page;
-            all.Content = "Alle aktualisieren (" + pending + ")";
+            all.Content = Lang.T("Alle aktualisieren (", "Update all (") + pending + ")";
             all.IsEnabled = r.CanDlls && pending > 0;
             // neu lesen, sobald eine Aktion endet oder sich der DLL-Stand der Karte ändert; währenddessen nicht.
             // Erstes Lesen auch während einer Aktion an einem anderen Spiel (Busy gilt für alle Karten), sonst bliebe „Liest die Dateien …“ stehen
@@ -956,22 +957,22 @@ partial class MainView
         var names = rows.Select(r => r.Launcher).Distinct().OrderBy(n => n == "Steam" ? 0 : n == "Eigene" ? 2 : 1).ThenBy(n => n).ToList();
         if (activeTab != null && !names.Contains(activeTab)) activeTab = null;
         names.Insert(0, "Alle");
-        if (!tabs.Children.Cast<Button>().Select(b => (string)b.Content).SequenceEqual(names))
+        if (!tabs.Children.Cast<Button>().Select(b => (string)b.CommandParameter).SequenceEqual(names))
         {
             tabs.Children.Clear();
             foreach (string n in names)
             {
-                var b = new Button { Content = n, Tag = "tab", Style = (Style)win.Resources["Tab"] };
-                AutomationProperties.SetName(b, "Reiter: " + n);
+                var b = new Button { Content = AppText.TabText(n), CommandParameter = n, Tag = "tab", Style = (Style)win.Resources["Tab"] };
+                AutomationProperties.SetName(b, Lang.T("Reiter: ", "Tab: ") + AppText.TabText(n));
                 tabs.Children.Add(b);
             }
         }
         foreach (Button b in tabs.Children)
         {
-            bool on = (string)b.Content == (activeTab ?? "Alle");
+            bool on = (string)b.CommandParameter == (activeTab ?? "Alle");
             b.Background = on ? GameRow.Chosen : Brushes.Transparent;
             b.Foreground = on ? GameRow.White : GameRow.Muted;
-            AutomationProperties.SetItemStatus(b, on ? "gewählt" : "");
+            AutomationProperties.SetItemStatus(b, on ? Lang.T("gewählt", "selected") : "");
         }
         foreach (var r in rows)
         {
@@ -998,7 +999,7 @@ partial class MainView
             bool on = (string)b.CommandParameter == cardSize;
             b.Background = on ? GameRow.Chosen : Brushes.Transparent;
             b.Foreground = on ? GameRow.White : GameRow.Muted;
-            AutomationProperties.SetItemStatus(b, on ? "gewählt" : "");
+            AutomationProperties.SetItemStatus(b, on ? Lang.T("gewählt", "selected") : "");
         }
     }
 
@@ -1028,7 +1029,7 @@ partial class MainView
         foreach (string t in Core.DllTechs.Where(row.DllTechCounts.ContainsKey).Reverse())
             menu.Items.Insert(at + 1, new MenuItem
             {
-                Header = "nur " + t + " (" + row.DllTechCounts[t] + ")", Tag = "dlls-tech", CommandParameter = t, IsEnabled = row.CanDlls,
+                Header = Lang.T("nur ", "only ") + t + " (" + row.DllTechCounts[t] + ")", Tag = "dlls-tech", CommandParameter = t, IsEnabled = row.CanDlls,
                 Style = (Style)win.Resources["MenuEntry"], Margin = new Thickness(14, 0, 0, 0)
             });
     }
@@ -1040,7 +1041,7 @@ partial class MainView
         // Anti-Cheat-Spiele kommen mit, DllUpdate überspringt und nennt sie
         var dlls = list.Where(r => r.DllUpdates > 0).ToList();
         if (dlls.Count > 0 && !await PreviewDlls(dlls, false,
-                jobs.Count == 0 ? null : "OptiScaler-Update:\n" + string.Join("\n", jobs.Select(j => j.Row.Name)))) return false;
+                jobs.Count == 0 ? null : Lang.T("OptiScaler-Update:\n", "OptiScaler update:\n") + string.Join("\n", jobs.Select(j => j.Row.Name)))) return false;
         if (jobs.Count > 0 && !await Run(jobs)) return false; // Download abgebrochen: auch keine DLLs, die Auswahl bleibt
         if (dlls.Count > 0) await UpdateDlls(dlls, false, jobs.Count > 0 ? "OptiScaler: " + statusLine.Text : null);
         return true;
@@ -1141,12 +1142,12 @@ partial class MainView
         if (text != "" && peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    void SetBusy(bool value, string label = "Bereit", bool checking = false)
+    void SetBusy(bool value, string label = null, bool checking = false)
     {
         busy = value;
         // eine Quelle fehlt (GitHub oder unbekanntes Release-Format): nicht grün "Bereit" behaupten
         bool limited = !value && latest.Count < Core.Sources.Length;
-        stateText.Text = limited ? "Eingeschränkt" : label;
+        stateText.Text = limited ? Lang.T("Eingeschränkt", "Limited") : label ?? Lang.T("Bereit", "Ready");
         // Bernstein heißt „Update da“ oder Warnung; laufende Arbeit ist weiß
         stateDot.Fill = limited ? GameRow.Amber : value ? GameRow.White : (Brush)win.Resources["Green"];
         addButton.IsEnabled = scanButton.IsEnabled = libAddButton.IsEnabled = refreshButton.IsEnabled = !value;
@@ -1162,7 +1163,7 @@ partial class MainView
         // Spiele mit OptiScaler- oder DLL-Update; Anti-Cheat-Spiele überspringt „Alle“ bei den DLLs. Gilt für alle Reiter.
         Func<GameRow, bool> pending = r => r.Outdated || (r.DllUpdates > 0 && r.DllAntiCheat == null);
         int all = rows.Count(pending);
-        allButton.Content = all > 0 ? "Alle aktualisieren (" + all + ")" : "Alle aktualisieren";
+        allButton.Content = all > 0 ? Lang.T("Alle aktualisieren (", "Update all (") + all + ")" : Lang.T("Alle aktualisieren", "Update all");
         allButton.IsEnabled = !busy && all > 0;
         // mit Auswahl ersetzt die Auswahl-Leiste die Zählerzeile; gezählt wie bei „Alle“
         int chosen = rows.Count(r => selected.Contains(r.Dir) && pending(r));
@@ -1170,20 +1171,20 @@ partial class MainView
         countBar.Visibility = selected.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         // Hidden statt Collapsed: die Kopfzeile behält ihre Aufteilung
         allBar.Visibility = selected.Count > 0 ? Visibility.Hidden : Visibility.Visible;
-        selectText.Text = selected.Count + " gewählt";
-        selectRunButton.Content = chosen > 0 ? "Auswahl aktualisieren (" + chosen + ")" : "Auswahl aktualisieren";
+        selectText.Text = selected.Count + Lang.T(" gewählt", " selected");
+        selectRunButton.Content = chosen > 0 ? Lang.T("Auswahl aktualisieren (", "Update selection (") + chosen + ")" : Lang.T("Auswahl aktualisieren", "Update selection");
         selectRunButton.IsEnabled = !busy && chosen > 0;
         // Zähler des gewählten Reiters, gezählt wie die Kapseln auf den Karten
         var shown = rows.Where(r => !r.Hidden).ToList();
-        var parts = new List<string> { shown.Count == 1 ? "1 Spiel" : shown.Count + " Spiele" };
+        var parts = new List<string> { shown.Count == 1 ? Lang.T("1 Spiel", "1 game") : shown.Count + Lang.T(" Spiele", " games") };
         Action<int, string> add = (n, label) => { if (n > 0) parts.Add(n + label); };
-        add(shown.Count(r => r.PillText == "Aktuell"), " aktuell");
-        add(shown.Count(r => r.PillLoad), " mit Updates");
-        add(shown.Count(r => r.Absent), " nicht installiert");
+        add(shown.Count(r => r.PillText == Lang.T("Aktuell", "Up to date")), Lang.T(" aktuell", " up to date"));
+        add(shown.Count(r => r.PillLoad), Lang.T(" mit Updates", " with updates"));
+        add(shown.Count(r => r.Absent), Lang.T(" nicht installiert", " not installed"));
         countText.Text = string.Join(" · ", parts);
         FitHead(); // Reiter und Zahl im Knopf ändern die Breiten
         emptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        emptyText.Text = scanning ? "Suche Spiele …" : "Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen.";
+        emptyText.Text = scanning ? Lang.T("Suche Spiele …", "Searching for games …") : Lang.T("Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen.", "No games in the list. Add a game or find games in Settings.");
     }
 
     // Vorhandene Karten bleiben, nur neue werden geladen; read: neue Karten gleich prüfen statt auf Refresh zu warten
@@ -1282,30 +1283,30 @@ partial class MainView
             catch (Exception e) { errors.Add(name + ": " + e.Message); }
         }
         SetBusy(false);
-        string line = count + (count == 1 ? " Datei " : " Dateien ") + done + ", " + skipped.Count + " übersprungen, " + errors.Count + " Fehler.";
+        string line = count + (count == 1 ? Lang.T(" Datei ", " file ") : Lang.T(" Dateien ", " files ")) + done + ", " + skipped.Count + Lang.T(" übersprungen, ", " skipped, ") + errors.Count + (errors.Count == 1 ? Lang.T(" Fehler.", " error.") : Lang.T(" Fehler.", " errors."));
         Status(line, errors.Count > 0);
         var panel = new StackPanel();
         Action<string, Brush> say = (t, brush) => panel.Children.Add(new TextBlock { Text = t, Foreground = brush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) });
-        say((intro == null ? "" : intro + "\n\n") + "DLSS-Dateien: " + line, GameRow.White);
+        say((intro == null ? "" : intro + "\n\n") + Lang.T("DLSS-Dateien: ", "DLSS files: ") + line, GameRow.White);
         foreach (var kv in changed) DllCards(panel, kv.Key, kv.Value);
         if (doneLines.Count > 0) say(char.ToUpper(done[0]) + done.Substring(1) + ":\n" + string.Join("\n", doneLines), GameRow.White);
-        if (skipped.Count > 0) say("Übersprungen:\n" + string.Join("\n", skipped), GameRow.Muted);
-        if (errors.Count > 0) say("Fehler:\n" + string.Join("\n", errors), GameRow.Red);
+        if (skipped.Count > 0) say(Lang.T("Übersprungen:\n", "Skipped:\n") + string.Join("\n", skipped), GameRow.Muted);
+        if (errors.Count > 0) say(Lang.T("Fehler:\n", "Errors:\n") + string.Join("\n", errors), GameRow.Red);
         await ScanDlls(list, false);
-        Inform("DLSS-Dateien", panel, 560);
+        Inform(Lang.T("DLSS-Dateien", "DLSS files"), panel, 560);
     }
 
     // Zeigt vor dem Ersetzen jede Datei mit alter und neuer Version; head: Zeilen, die davor stehen (OptiScaler-Updates). false = abgebrochen
     async Task<bool> PreviewDlls(List<GameRow> list, bool evenWithAntiCheat, string head = null, ICollection<string> only = null)
     {
-        SetBusy(true, "Prüft DLLs");
+        SetBusy(true, Lang.T("Prüft DLLs", "Checking DLLs"));
         await Task.Run(() => Core.DllManifest(true));
         var techs = only ?? state.dllTechs;
         // je Spiel: Dateien, die ersetzt würden; Value == null: Spiel wird übersprungen, Key ist dann der Hinweis
         var found = await Task.Run(() => list.Select(row =>
         {
             if (!evenWithAntiCheat && row.DllAntiCheat != null)
-                return new KeyValuePair<string, List<DllFinding>>(row.Name + ": wird übersprungen (Anti-Cheat " + row.DllAntiCheat + ")", null);
+                return new KeyValuePair<string, List<DllFinding>>(row.Name + Lang.T(": wird übersprungen (Anti-Cheat ", ": skipped (anti-cheat ") + row.DllAntiCheat + ")", null);
             try { return new KeyValuePair<string, List<DllFinding>>(row.Name, Core.DllScan(row.Dir, techs).Where(f => f.Skip == null).ToList()); }
             catch (Exception) { return new KeyValuePair<string, List<DllFinding>>(row.Name, new List<DllFinding>()); } // Ordner fehlt: meldet der Lauf danach
         }).Where(kv => kv.Value == null || kv.Value.Count > 0).ToList());
@@ -1323,9 +1324,9 @@ partial class MainView
             }
             DllCards(panel, kv.Key, kv.Value);
         }
-        panel.Children.Add(new TextBlock { Text = "Jede ersetzte Datei bleibt gesichert und lässt sich zurückholen.", Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
-        if (Confirm("Aktualisieren?", panel, "Aktualisieren", 560)) return true;
-        Status("Abgebrochen. Nichts geändert.");
+        panel.Children.Add(new TextBlock { Text = Lang.T("Jede ersetzte Datei bleibt gesichert und lässt sich zurückholen.", "Every replaced file stays backed up and can be restored."), Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+        if (Confirm(Lang.T("Aktualisieren?", "Update?"), panel, Lang.T("Aktualisieren", "Update"), 560)) return true;
+        Status(Lang.T("Abgebrochen. Nichts geändert.", "Cancelled. Nothing changed."));
         return false;
     }
 
@@ -1341,7 +1342,7 @@ partial class MainView
                 int n = g.Count();
                 var title = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
                 title.Inlines.Add(g.Key);
-                title.Inlines.Add(new System.Windows.Documents.Run("   " + n + (n == 1 ? " Datei" : " Dateien")) { Foreground = GameRow.Muted, FontWeight = FontWeights.Normal, FontSize = 12 });
+                title.Inlines.Add(new System.Windows.Documents.Run("   " + n + (n == 1 ? Lang.T(" Datei", " file") : Lang.T(" Dateien", " files"))) { Foreground = GameRow.Muted, FontWeight = FontWeights.Normal, FontSize = 12 });
                 var button = head == null ? null : head(g.Key, g);
                 if (button == null) box.Children.Add(title);
                 else
@@ -1380,10 +1381,10 @@ partial class MainView
     // Ein Spiel: Anti-Cheat-Rückfrage, Vorschau, dann ersetzen (Menüeintrag und Kapsel „Laden“); only: nur diese Techniken
     async Task DllsOf(GameRow row, ICollection<string> only = null)
     {
-        SetBusy(true, "Aktualisiert DLLs");
+        SetBusy(true, Lang.T("Aktualisiert DLLs", "Updating DLLs"));
         string ac = await Task.Run(() => Core.AntiCheat(row.Dir));
-        if (ac != null && !Confirm("Anti-Cheat gefunden", "In " + row.Name + " steckt " + ac + ". Online kann eine veränderte Spieldatei zu einer Sperre führen.\n\nDLSS-Dateien trotzdem aktualisieren?",
-                "Trotzdem aktualisieren")) { SetBusy(false); return; }
+        if (ac != null && !Confirm(Lang.T("Anti-Cheat gefunden", "Anti-cheat found"), Lang.T("In {0} steckt {1}. Online kann eine veränderte Spieldatei zu einer Sperre führen.\n\nDLSS-Dateien trotzdem aktualisieren?", "{0} contains {1}. Online, a modified game file can get you banned.\n\nUpdate the DLSS files anyway?", row.Name, ac),
+                Lang.T("Trotzdem aktualisieren", "Update anyway"))) { SetBusy(false); return; }
         if (!await PreviewDlls(new List<GameRow> { row }, true, null, only)) return;
         await UpdateDlls(new List<GameRow> { row }, true, null, only);
     }
@@ -1391,15 +1392,15 @@ partial class MainView
     async Task UpdateDlls(List<GameRow> list, bool evenWithAntiCheat, string intro = null, ICollection<string> only = null)
     {
         // schon während des Downloads gesperrt, sonst startet parallel eine zweite Aktion im selben Ordner
-        SetBusy(true, "Aktualisiert DLLs");
+        SetBusy(true, Lang.T("Aktualisiert DLLs", "Updating DLLs"));
         if ((await Task.Run(() => Core.DllManifest(true))).Count == 0)
         {
             SetBusy(false);
-            Status("Keine DLL-Liste: Download fehlgeschlagen und keine gespeicherte Liste vorhanden.", true);
+            Status(Lang.T("Keine DLL-Liste: Download fehlgeschlagen und keine gespeicherte Liste vorhanden.", "No DLL list: the download failed and there is no saved list."), true);
             return;
         }
         var techs = only ?? state.dllTechs;
-        await RunDlls(list, "Aktualisiert DLLs", "aktualisiert", (dir, progress) => Core.DllUpdate(dir, techs, evenWithAntiCheat, progress), intro);
+        await RunDlls(list, Lang.T("Aktualisiert DLLs", "Updating DLLs"), Lang.T("aktualisiert", "updated"), (dir, progress) => Core.DllUpdate(dir, techs, evenWithAntiCheat, progress), intro);
     }
 
     // Core meldet „<Pfad>: <Text>“: in der Zusammenfassung reicht der Dateiname
@@ -1438,10 +1439,10 @@ partial class MainView
             await Task.Run(() => r.LoadExtras(custom, appId, storeName));
             string build;
             r.GameUpdated = r.BuildId != null && state.builds.TryGetValue(r.Dir, out build) && build != r.BuildId;
-            if (r.Note.StartsWith("Bild/Infos nicht geladen")) r.Note = "";
+            if (r.Note.StartsWith(Lang.T("Bild/Infos nicht geladen", "Image/info not loaded"))) r.Note = "";
         }
         // fehlender Ordner zeigt schon "Ordner fehlt"
-        catch (Exception e) { if (Directory.Exists(r.Dir)) r.Note = "Bild/Infos nicht geladen: " + e.Message; }
+        catch (Exception e) { if (Directory.Exists(r.Dir)) r.Note = Lang.T("Bild/Infos nicht geladen: ", "Image/info not loaded: ") + e.Message; }
         r.Changed();
     }
 
@@ -1471,7 +1472,10 @@ partial class MainView
         try
         {
             state = Core.LoadState();
+            // Wahl aus dem Sprachdialog erst hier speichern: dieser Zustand ist der, den die App später schreibt
+            if (state.lang == null && Lang.Picked != null) { state.lang = Lang.Picked; Core.SaveState(state); }
             ShowLibraries();
+            ShowLanguage();
             Task nvidia = ShowNvidia();
             string notice = state.warning;
             // gespeicherte Spiele gleich zeigen, die Einrichtung läuft derweil
@@ -1484,8 +1488,12 @@ partial class MainView
             }
             bool pointsToSelf;
             bgSwitch.IsChecked = !Core.Isolated && await Task.Run(() => Core.TaskExists(out pointsToSelf));
-            if (state.games.Count == 0) await Scan();
+            // bei jedem Start nach neuen Spielen suchen; aus der Liste entfernte bleiben draußen
+            var before = state.games.ToList();
+            await Scan();
             if (covers == null) covers = Rebuild(false);
+            // neue oder in eine andere Steam-Bibliothek umgezogene Spiele; Refresh liest danach alle Karten
+            else if (!state.games.SequenceEqual(before)) { await covers; covers = Rebuild(false); }
             intro = false; // alle Karten des Starts sind eingefügt
             await Refresh();
             if (notice != null) Status(notice, true); // erst nach Refresh, das die Zeile leert
@@ -1500,7 +1508,7 @@ partial class MainView
     async Task ShowModel()
     {
         try { modelText.Text = await Task.Run(() => Core.ModelStatus()); }
-        catch (Exception e) { modelText.Text = "Vorrat nicht lesbar: " + e.Message; }
+        catch (Exception e) { modelText.Text = Lang.T("Vorrat nicht lesbar: ", "Model store not readable: ") + e.Message; }
     }
 
     // DLSS-Presets und Indikator nur mit NVIDIA-Karte; Treiberwerte nur lesen
@@ -1528,7 +1536,7 @@ partial class MainView
         catch (Exception e)
         {
             panel.Children.Clear();
-            panel.Children.Add(new TextBlock { Text = "Treiberwerte nicht lesbar: " + e.Message, Foreground = GameRow.Amber, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+            panel.Children.Add(new TextBlock { Text = Lang.T("Treiberwerte nicht lesbar: ", "Driver values not readable: ") + e.Message, Foreground = GameRow.Amber, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
             return;
         }
         var choice = new Dictionary<string, uint?>();
@@ -1541,7 +1549,7 @@ partial class MainView
     // Liefert die Zahl der neu gefundenen Ordner ohne Upscaler und ohne OptiScaler.ini, die übersprungen wurden
     async Task<int> Scan()
     {
-        SetBusy(true, "Sucht Spiele");
+        SetBusy(true, Lang.T("Sucht Spiele", "Searching for games"));
         scanning = true;
         UpdateSummary();
         // Steam zuerst: derselbe Ordner aus einem anderen Launcher gilt dann als bekannt
@@ -1575,8 +1583,16 @@ partial class MainView
         int skipped = await Scan();
         await Rebuild(true);
         int found = state.games.Count - before;
-        Status((found == 0 ? "Keine neuen Spiele" : found == 1 ? "1 neues Spiel" : found + " neue Spiele") + " gefunden."
-            + (skipped > 0 ? " " + skipped + " ohne Upscaler übersprungen." : ""));
+        Status((found == 0 ? Lang.T("Keine neuen Spiele", "No new games") : found == 1 ? Lang.T("1 neues Spiel", "1 new game") : found + Lang.T(" neue Spiele", " new games")) + Lang.T(" gefunden.", " found.")
+            + (skipped > 0 ? " " + skipped + Lang.T(" ohne Upscaler übersprungen.", " skipped without an upscaler.") : ""));
+    }
+
+    // Einstellungen, Karte „Sprache“: die gespeicherte Wahl ist grün; gilt erst nach einem Neustart
+    void ShowLanguage()
+    {
+        string now = state.lang ?? (Lang.En ? "en" : "de");
+        Find<Button>("LangDe").Style = (Style)win.Resources[now == "de" ? "Primary" : "Quiet"];
+        Find<Button>("LangEn").Style = (Style)win.Resources[now == "en" ? "Primary" : "Quiet"];
     }
 
     // Liste „Bibliotheksordner“ in den Einstellungen
@@ -1585,9 +1601,9 @@ partial class MainView
         libraryList.Children.Clear();
         foreach (string lib in state.libraries)
         {
-            var remove = new Button { Content = "Entfernen", Tag = "lib-remove", CommandParameter = lib, Style = (Style)win.Resources["Quiet"],
+            var remove = new Button { Content = Lang.T("Entfernen", "Remove"), Tag = "lib-remove", CommandParameter = lib, Style = (Style)win.Resources["Quiet"],
                 Padding = new Thickness(12, 4, 12, 4), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(remove, "Entfernen: " + lib);
+            AutomationProperties.SetName(remove, Lang.T("Entfernen: ", "Remove: ") + lib);
             DockPanel.SetDock(remove, Dock.Right);
             var line = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             line.Children.Add(remove);
@@ -1619,8 +1635,14 @@ partial class MainView
                 continue;
             }
             // nur neue Ordner: Tools wie Lossless Scaling haben keinen Upscaler, Spiele schon in der Liste bleiben
-            string game = g;
-            if (!File.Exists(System.IO.Path.Combine(g, "OptiScaler.ini")) && !await Task.Run(() => Core.HasUpscaler(game))) { skipped++; continue; }
+            string game = g, build = await Task.Run(() => Core.SteamBuild(game)), seen;
+            if (!File.Exists(System.IO.Path.Combine(g, "OptiScaler.ini")))
+            {
+                // ohne buildid jedes Mal prüfen; mit gleicher buildid wie beim letzten Fehlschlag nicht erneut durchsuchen
+                if (build != null && state.noUpscaler.TryGetValue(g, out seen) && seen == build) { skipped++; continue; }
+                if (!await Task.Run(() => Core.HasUpscaler(game))) { if (build != null) state.noUpscaler[g] = build; skipped++; continue; }
+            }
+            state.noUpscaler.Remove(g);
             try { Core.AddGame(state, g); } catch (Exception) { } // INI ohne exe daneben ist kein Spielordner
         }
         Core.SaveState(state);
@@ -1630,7 +1652,7 @@ partial class MainView
     async Task Refresh()
     {
         // Frame Generation, Bild und Liste bleiben währenddessen bedienbar
-        SetBusy(true, "Prüfe GitHub", true);
+        SetBusy(true, Lang.T("Prüfe GitHub", "Checking GitHub"), true);
         Status("");
         var found = new Dictionary<Source, Release>();
         var lines = new List<Inline>();
@@ -1649,7 +1671,7 @@ partial class MainView
                 {
                     Foreground = latestText.Foreground,
                     FocusVisualStyle = (Style)win.Resources["Ring"], // der Windows-Rahmen ist schwarz gepunktet, auf Dunkel unsichtbar
-                    ToolTip = new TextBlock { Text = (notes == "" ? "" : notes + "\n\n") + "Klicken: Neuerungen dieser Version anzeigen", MaxWidth = 420, TextWrapping = TextWrapping.Wrap }
+                    ToolTip = new TextBlock { Text = (notes == "" ? "" : notes + "\n\n") + Lang.T("Klicken: Neuerungen dieser Version anzeigen", "Click: show what is new in this version"), MaxWidth = 420, TextWrapping = TextWrapping.Wrap }
                 };
                 link.Click += (s, e) => ShowNotes(r);
                 var entry = new Span(link);
@@ -1661,11 +1683,11 @@ partial class MainView
             {
                 // Netzfehler (auch abgebrochene Antwort): Wiederholen hilft. Sonst passen Tag oder Paketname nicht mehr.
                 bool net = e is WebException || e is IOException;
-                lines.Add(new Run(src.Name + (net ? ": nicht erreichbar" : ": Paket nicht erkannt")));
+                lines.Add(new Run(src.Name + (net ? Lang.T(": nicht erreichbar", ": unreachable") : Lang.T(": Paket nicht erkannt", ": package not recognized"))));
                 // Core nennt die Quelle meist schon selbst
                 string why = e.Message.TrimEnd('.');
-                Status(net ? src.Name + " auf GitHub nicht erreichbar: " + e.Message + " Mit „Nach Updates suchen“ oben rechts wiederholen."
-                    : (why.StartsWith(src.Name) ? "" : src.Name + ": ") + "Release-Format unbekannt (" + why + "). Updater muss angepasst werden.", true);
+                Status(net ? src.Name + Lang.T(" auf GitHub nicht erreichbar: ", " is not reachable on GitHub: ") + e.Message + Lang.T(" Mit „Nach Updates suchen“ oben rechts wiederholen.", " Retry with “Check for updates” at the top right.")
+                    : (why.StartsWith(src.Name) ? "" : src.Name + ": ") + Lang.T("Release-Format unbekannt (", "Unknown release format (") + why + Lang.T("). Updater muss angepasst werden.", "). The updater needs to be adjusted."), true);
             }
         }
         latest = found;
@@ -1706,9 +1728,9 @@ partial class MainView
     {
         Version want = job.Release.Version;
         bool update = row.Source == job.Source && row.Installed != null && row.Installed < want;
-        string what = update ? "Aktualisiere " + job.Source.Name + " " + Core.Short(row.Installed) + " → " + Core.Short(want)
-            : "Installiere " + job.Source.Name + " " + Core.Short(want);
-        return (n > 1 ? i + " von " + n + " · " : "") + row.Name + ": " + what;
+        string what = update ? Lang.T("Aktualisiere ", "Updating ") + job.Source.Name + " " + Core.Short(row.Installed) + " → " + Core.Short(want)
+            : Lang.T("Installiere ", "Installing ") + job.Source.Name + " " + Core.Short(want);
+        return (n > 1 ? i + Lang.T(" von ", " of ") + n + " · " : "") + row.Name + ": " + what;
     }
 
     // false = Download abgebrochen: Aufrufer hängen dann keine weitere Arbeit (DLL-Updates) an
@@ -1720,18 +1742,18 @@ partial class MainView
             if (j.Row.Apis == null) j.Row.Apis = new List<string>();
         }
         var mismatch = jobs.Where(j => !j.Row.Apis.Contains(j.Plan.Api)).ToList();
-        if (mismatch.Count > 0 && !Confirm("Grafik-API nicht erkannt",
-                string.Join("\n", mismatch.Select(j => j.Row.Name + ": " + GameRow.ApiName(j.Plan.Api) + " nicht gefunden" +
-                    (j.Row.Apis.Count > 0 ? ", erkannt: " + string.Join(", ", j.Row.Apis.Select(GameRow.ApiName)) : ""))) +
-                "\n\nMit der falschen API lädt das Spiel OptiScaler nicht. Trotzdem installieren?" +
-                (jobs.Count > mismatch.Count ? "\n\nAbbrechen überspringt nur diese Spiele, die übrigen werden aktualisiert." : ""), "Trotzdem installieren"))
+        if (mismatch.Count > 0 && !Confirm(Lang.T("Grafik-API nicht erkannt", "Graphics API not detected"),
+                string.Join("\n", mismatch.Select(j => j.Row.Name + ": " + GameRow.ApiName(j.Plan.Api) + Lang.T(" nicht gefunden", " not found") +
+                    (j.Row.Apis.Count > 0 ? Lang.T(", erkannt: ", ", detected: ") + string.Join(", ", j.Row.Apis.Select(GameRow.ApiName)) : ""))) +
+                Lang.T("\n\nMit der falschen API lädt das Spiel OptiScaler nicht. Trotzdem installieren?", "\n\nWith the wrong API the game does not load OptiScaler. Install anyway?") +
+                (jobs.Count > mismatch.Count ? Lang.T("\n\nAbbrechen überspringt nur diese Spiele, die übrigen werden aktualisiert.", "\n\nCancel only skips these games, the others are updated.") : ""), Lang.T("Trotzdem installieren", "Install anyway")))
         {
             // "Abbrechen" gilt nur für diese Spiele, die übrigen werden trotzdem aktualisiert
             jobs = jobs.Except(mismatch).ToList();
             if (jobs.Count == 0) return true;
         }
 
-        SetBusy(true, "Lädt Paket");
+        SetBusy(true, Lang.T("Lädt Paket", "Downloading package"));
         // reine Updates (gleiches Paket wie installiert) vorher ermitteln: Read setzt die Quelle nach jeder Installation neu
         bool updates = jobs.All(j => j.Row.Source == j.Source && j.Row.Outdated);
         bool failedAny = false, cancelled = false;
@@ -1739,7 +1761,7 @@ partial class MainView
         {
             foreach (var j in jobs.Where(j => j.Release == null))
             {
-                if (!latest.TryGetValue(j.Source, out j.Release)) throw new Exception("Kein Paket von " + j.Source.Name + " verfügbar. Grund steht in den Einstellungen unter Paketversionen.");
+                if (!latest.TryGetValue(j.Source, out j.Release)) throw new Exception(Lang.T("Kein Paket von {0} verfügbar. Grund steht in den Einstellungen unter Paketversion.", "No package from {0} available. The reason is in Settings under “Package version”.", j.Source.Name));
             }
             var packages = new Dictionary<Release, string>();
             downloadCancel = new System.Threading.CancellationTokenSource();
@@ -1752,7 +1774,7 @@ partial class MainView
                 progress.Value = 0;
                 taskbar.ProgressState = TaskbarItemProgressState.Normal;
                 taskbar.ProgressValue = 0;
-                Status("Lade " + rel.Name);
+                Status(Lang.T("Lade {0}", "Downloading {0}", rel.Name));
                 int last = -1;
                 // nur bei neuer ganzer Prozentzahl melden, sonst flutet jeder Block die Oberfläche
                 packages[rel] = await Task.Run(() => Core.GetPackage(rel, f =>
@@ -1764,7 +1786,7 @@ partial class MainView
                     {
                         progress.Value = pct;
                         taskbar.ProgressValue = pct / 100.0;
-                        Status("Lade " + rel.Name + ": " + pct + " %");
+                        Status(Lang.T("Lade {0}: {1} %", "Downloading {0}: {1} %", rel.Name, pct));
                     }));
                 }, token));
             }
@@ -1781,7 +1803,7 @@ partial class MainView
             foreach (var job in jobs)
             {
                 var row = job.Row;
-                stateText.Text = "Wird installiert";
+                stateText.Text = Lang.T("Wird installiert", "Installing");
                 row.Working = true;
                 row.Error = row.Note = "";
                 row.Changed();
@@ -1795,7 +1817,7 @@ partial class MainView
                     // ReShade zuerst: scheitert das, ist das alte Paket noch da
                     if (job.RemoveReShade)
                     {
-                        Status("Entferne ReShade aus " + row.Name);
+                        Status(Lang.T("Entferne ReShade aus {0}", "Removing ReShade from {0}", row.Name));
                         await Task.Run(() => Core.RemoveReShade(dir));
                         row.ReShade = null;
                     }
@@ -1816,10 +1838,10 @@ partial class MainView
             // nur für den Hinweis auf Spiel-Updates: ein Fehler kostet nur diesen Hinweis
             if (done > 0) try { Core.SaveState(state); } catch (Exception) { }
             if (failed > 0 && jobs.Count == 1) Status(jobs[0].Row.Name + ": " + jobs[0].Row.Error, true);
-            else if (failed > 0) Status(failed + " von " + jobs.Count + " fehlgeschlagen, Grund steht rot auf der Karte.", true);
-            else Status((done == 1 ? "1 Spiel " : done + " Spiele ") + (updates ? "aktualisiert." : "installiert."));
+            else if (failed > 0) Status(Lang.T("{0} von {1} fehlgeschlagen, Grund steht rot auf der Karte.", "{0} of {1} failed, the reason is shown in red on the card.", failed, jobs.Count), true);
+            else Status((done == 1 ? Lang.T("1 Spiel ", "1 game ") : done + Lang.T(" Spiele ", " games ")) + (updates ? Lang.T("aktualisiert.", "updated.") : Lang.T("installiert.", "installed.")));
         }
-        catch (OperationCanceledException) { Status("Download abgebrochen. Nichts installiert."); cancelled = true; }
+        catch (OperationCanceledException) { Status(Lang.T("Download abgebrochen. Nichts installiert.", "Download cancelled. Nothing installed.")); cancelled = true; }
         catch (Exception e) { Status(e.Message, true); failedAny = true; }
         cancelButton.Visibility = Visibility.Collapsed;
         progress.IsIndeterminate = false;
@@ -1833,8 +1855,8 @@ partial class MainView
 
     async Task<bool> Uninstall(GameRow row)
     {
-        SetBusy(true, "Wird deinstalliert");
-        row.Working = true; row.WorkText = "Wird deinstalliert"; row.Error = row.Note = ""; row.Changed();
+        SetBusy(true, Lang.T("Wird deinstalliert", "Uninstalling"));
+        row.Working = true; row.WorkText = Lang.T("Wird deinstalliert", "Uninstalling"); row.Error = row.Note = ""; row.Changed();
         bool ok = false;
         try
         {
@@ -1844,7 +1866,7 @@ partial class MainView
         }
         catch (Exception ex) { row.Error = ex.Message; Status(ex.Message, true); }
         row.Working = false;
-        row.WorkText = "Wird installiert";
+        row.WorkText = Lang.T("Wird installiert", "Installing");
         row.Read(latest);
         SetBusy(false);
         return ok;
@@ -1868,7 +1890,7 @@ partial class MainView
                 case "game-back": if (LeaveTab()) CloseGame(); break;
                 case "cancel-download":
                     cancelButton.IsEnabled = false;
-                    Status("Breche den Download ab …");
+                    Status(Lang.T("Breche den Download ab …", "Cancelling the download …"));
                     if (downloadCancel != null) downloadCancel.Cancel();
                     break;
                 case "game-tab":
@@ -1906,7 +1928,7 @@ partial class MainView
                     MarkCardSize();
                     break;
                 case "tab":
-                    string tab = (string)((Button)el).Content;
+                    string tab = (string)((Button)el).CommandParameter;
                     activeTab = tab == "Alle" ? null : tab;
                     ApplyTab();
                     Find<ScrollViewer>("GamesScroll").ScrollToTop();
@@ -1926,7 +1948,7 @@ partial class MainView
                     if (dllsToo) await DllsOf(row);
                     break;
                 case "dlls-restore":
-                    await RunDlls(new List<GameRow> { row }, "Holt DLLs zurück", "zurückgeholt", (dir, progress) => Core.DllRestore(dir));
+                    await RunDlls(new List<GameRow> { row }, Lang.T("Holt DLLs zurück", "Restoring DLLs"), Lang.T("zurückgeholt", "restored"), (dir, progress) => Core.DllRestore(dir));
                     break;
                 case "dll-skip":
                     // IsChecked hat der Schalter auf der Spielseite schon umgeschaltet
@@ -1968,7 +1990,7 @@ partial class MainView
                         if (nvGlobalChoice != null)
                         {
                             var nvChanges = Core.NvKinds.Where(k => nvGlobalChoice[k] != nvGlobalInitial[k]).ToDictionary(k => k, k => nvGlobalChoice[k]);
-                            if (await NvApply(null, nvChanges)) Status("DLSS-Presets im Treiber gespeichert. Gilt beim nächsten Spielstart.");
+                            if (await NvApply(null, nvChanges)) Status(Lang.T("DLSS-Presets im Treiber gespeichert. Gilt beim nächsten Spielstart.", "DLSS presets saved in the driver. They apply the next time you start a game."));
                         }
                         await ShowNvGlobal();
                     }
@@ -1976,27 +1998,35 @@ partial class MainView
                     break;
                 case "github-f5": Process.Start(Core.F5.Url); break;
                 case "dlssnr-guide": Process.Start(Core.DlssnrGuide); break;
+                case "renodx-discord": Process.Start(Core.RenoDxDiscord); break;
+                case "lang-de":
+                case "lang-en":
+                    state.lang = (string)el.Tag == "lang-en" ? "en" : "de";
+                    Core.SaveState(state);
+                    ShowLanguage();
+                    Status(state.lang == "en" ? "Language saved. Takes effect the next time the app starts." : "Sprache gespeichert. Gilt ab dem nächsten Start der App.");
+                    break;
                 case "remove-all":
-                    if (rows.Any(r => r.Working)) { Status("Installation läuft, bitte warten.", true); break; }
-                    if (!Confirm("Alle Daten und Einträge entfernen?",
-                        "Gelöscht werden: die Spieleliste, der Paket- und DLL-Cache, der Vorrat der Modell-Datei (eine veränderte Modell-Datei muss danach neu ausgewählt werden), " +
-                        "die geplante Aufgabe der Windows-Meldung und die Registry-Einträge der App.\n\n" +
+                    if (rows.Any(r => r.Working)) { Status(Lang.T("Installation läuft, bitte warten.", "An installation is running, please wait."), true); break; }
+                    if (!Confirm(Lang.T("Alle Daten und Einträge entfernen?", "Remove all data and entries?"),
+                        Lang.T("Gelöscht werden: die Spieleliste, der Paket- und DLL-Cache, der Vorrat der Modell-Datei (eine veränderte Modell-Datei muss danach neu ausgewählt werden), ", "Deleted: the game list, the package and DLL cache, the model store (a changed model file has to be picked again afterwards), ") +
+                        Lang.T("die geplante Aufgabe der Windows-Meldung und die Registry-Einträge der App.\n\n", "the scheduled task for the Windows notification and the registry entries of the app.\n\n") +
                         (Core.SelfInHome(Core.Home, Core.SelfPath)
-                            ? "Es bleiben: die Spiele mit ihren Mods und Sicherungen. Diese exe liegt im Datenordner und wird mit gelöscht. Die App beendet sich danach."
-                            : "Es bleiben: die Spiele mit ihren Mods und Sicherungen und diese exe selbst. Die App beendet sich danach."), "Entfernen")) break;
+                            ? Lang.T("Es bleiben: die Spiele mit ihren Mods und Sicherungen. Diese exe liegt im Datenordner und wird mit gelöscht. Die App beendet sich danach.", "Kept: the games with their mods and backups. This exe is in the data folder and is deleted too. The app closes afterwards.")
+                            : Lang.T("Es bleiben: die Spiele mit ihren Mods und Sicherungen und diese exe selbst. Die App beendet sich danach.", "Kept: the games with their mods and backups and this exe itself. The app closes afterwards.")), Lang.T("Entfernen", "Remove"))) break;
                     try { await Task.Run(() => Core.UninstallApp()); }
                     catch (Exception ex) { Status(ex.Message, true); break; }
                     removed = true;
                     Application.Current.Shutdown();
                     break;
                 case "model-pick":
-                    var pickModel = new OpenFileDialog { Filter = "Modell-Datei (nvngx_dlssnr.dll)|nvngx_dlssnr.dll|DLL (*.dll)|*.dll", Title = "Modell-Datei nvngx_dlssnr.dll wählen" };
+                    var pickModel = new OpenFileDialog { Filter = Lang.T("Modell-Datei (nvngx_dlssnr.dll)|nvngx_dlssnr.dll|DLL (*.dll)|*.dll", "Model file (nvngx_dlssnr.dll)|nvngx_dlssnr.dll|DLL (*.dll)|*.dll"), Title = Lang.T("Modell-Datei nvngx_dlssnr.dll wählen", "Pick the model file nvngx_dlssnr.dll") };
                     if (pickModel.ShowDialog(win) != true) break;
                     var modelButton = (Button)el;
                     modelButton.IsEnabled = false; // Kopie und Prüfsumme dauern bei 276 MB einige Sekunden
                     try
                     {
-                        Status("Prüfe die Modell-Datei …");
+                        Status(Lang.T("Prüfe die Modell-Datei …", "Checking the model file …"));
                         string picked = pickModel.FileName;
                         Status(await Task.Run(() => Core.PickModel(picked)));
                     }
@@ -2027,7 +2057,7 @@ partial class MainView
                     state.storeNames[row.Dir] = chosen.Name;
                     SetCustomCover(row, null); // speichert; ein eigenes Bild würde das gewählte verdecken
                     await LoadExtras(row);
-                    Status(row.Name + ": Bild und Name aus Steam übernommen.");
+                    Status(row.Name + Lang.T(": Bild und Name aus Steam übernommen.", ": Image and name taken from Steam."));
                     break;
                 case "covers-redo":
                     var redo = (Button)el;
@@ -2037,10 +2067,10 @@ partial class MainView
                         Core.ClearCoverMarks();
                         foreach (string dir in state.appids.Where(kv => kv.Value == "").Select(kv => kv.Key).ToList()) state.appids.Remove(dir);
                         Core.SaveState(state);
-                        Status("Ordnet Bilder neu zu");
+                        Status(Lang.T("Ordnet Bilder neu zu", "Reassigning images"));
                         foreach (var r in rows.ToList()) await LoadExtras(r);
                         await FindStoreIds(rows);
-                        Status("Bilder neu zugeordnet.");
+                        Status(Lang.T("Bilder neu zugeordnet.", "Images reassigned."));
                     }
                     finally { redo.IsEnabled = true; }
                     break;
@@ -2060,10 +2090,10 @@ partial class MainView
                     row.Changed();
                     break;
                 case "reshade":
-                    if (!Confirm("ReShade entfernen", "ReShade aus " + row.Name + " entfernen?\n\nReShade wird samt Shadern, Add-ons und Einstellungen in .optiscaler-hub-backups verschoben, nicht gelöscht.",
-                            "Entfernen")) break;
+                    if (!Confirm(Lang.T("ReShade entfernen", "Remove ReShade"), Lang.T("ReShade aus {0} entfernen?\n\nReShade wird samt Shadern, Add-ons und Einstellungen in .optiscaler-hub-backups verschoben, nicht gelöscht.", "Remove ReShade from {0}?\n\nReShade is moved with its shaders, add-ons and settings to .optiscaler-hub-backups, not deleted.", row.Name),
+                            Lang.T("Entfernen", "Remove"))) break;
                     string rsDir = row.Dir;
-                    SetBusy(true, "Entfernt ReShade");
+                    SetBusy(true, Lang.T("Entfernt ReShade", "Removing ReShade"));
                     try
                     {
                         row.Note = await Task.Run(() => Core.RemoveReShade(rsDir));
@@ -2071,11 +2101,11 @@ partial class MainView
                         row.Changed();
                     }
                     finally { SetBusy(false); }
-                    Status(row.Name + ": ReShade entfernt.");
+                    Status(row.Name + Lang.T(": ReShade entfernt.", ": ReShade removed."));
                     break;
                 case "reshade-restore":
                     string rrDir = row.Dir;
-                    SetBusy(true, "Holt ReShade zurück");
+                    SetBusy(true, Lang.T("Holt ReShade zurück", "Restoring ReShade"));
                     try
                     {
                         row.Note = await Task.Run(() => Core.RestoreReShade(rrDir));
@@ -2083,11 +2113,11 @@ partial class MainView
                         row.Changed();
                     }
                     finally { SetBusy(false); }
-                    Status(row.Name + ": ReShade wiederhergestellt.");
+                    Status(row.Name + Lang.T(": ReShade wiederhergestellt.", ": ReShade restored."));
                     break;
                 case "reshade-update":
                     // wie ein Update, dazu das neueste ReShade unter dem bisherigen Namen
-                    if (row.Outdated && !Confirm("ReShade aktualisieren", "Dabei wird auch " + row.Source.Name + " von " + Core.Short(row.Installed) + " auf " + Core.Short(row.Latest) + " aktualisiert. Fortfahren?", "Aktualisieren")) break;
+                    if (row.Outdated && !Confirm(Lang.T("ReShade aktualisieren", "Update ReShade"), Lang.T("Dabei wird auch {0} von {1} auf {2} aktualisiert. Fortfahren?", "This also updates {0} from {1} to {2}. Continue?", row.Source.Name, Core.Short(row.Installed), Core.Short(row.Latest)), Lang.T("Aktualisieren", "Update"))) break;
                     Job rsJob = CurrentJob(row);
                     string rsFile = System.IO.Path.GetFileName(row.ReShade);
                     bool rsVia = string.Equals(rsFile, "ReShade64.dll", StringComparison.OrdinalIgnoreCase);
@@ -2099,16 +2129,16 @@ partial class MainView
                     Source prevSrc = row.Source;
                     Version prevFrom = row.Installed;
                     Release prev;
-                    SetBusy(true, "Sucht vorherige Version");
+                    SetBusy(true, Lang.T("Sucht vorherige Version", "Looking for previous version"));
                     try { prev = await Task.Run(() => Core.GetPrevious(prevSrc, prevFrom)); }
                     finally { SetBusy(false); }
                     if (prev == null)
                     {
-                        Status(row.Name + ": Unter den letzten 10 Releases von " + prevSrc.Name + " ist keine ältere Version mit passendem Paket.", true);
+                        Status(Lang.T("{0}: Unter den letzten 10 Releases von {1} ist keine ältere Version mit passendem Paket.", "{0}: Among the last 10 releases of {1} there is no older version with a matching package.", row.Name, prevSrc.Name), true);
                         break;
                     }
-                    if (!Confirm("Vorherige Version installieren", prevSrc.Name + " " + Core.Short(prev.Version) + " statt " + Core.Short(prevFrom) + " in " + row.Name + " installieren?"
-                            + "\n\nDie OptiScaler.ini wird vorher gesichert. Zurück zur neuesten Version: „Aktualisieren“ auf der Karte.", "Installieren")) break;
+                    if (!Confirm(Lang.T("Vorherige Version installieren", "Install previous version"), Lang.T("{0} {1} statt {2} in {3} installieren?\n\nDie OptiScaler.ini wird vorher gesichert. Zurück zur neuesten Version: „Aktualisieren“ auf der Karte.", "Install {0} {1} instead of {2} in {3}?\n\nThe OptiScaler.ini is backed up first. To go back to the latest version: “Update” on the card.", prevSrc.Name, Core.Short(prev.Version), Core.Short(prevFrom), row.Name)
+                            , Lang.T("Installieren", "Install"))) break;
                     Job prevJob = CurrentJob(row);
                     prevJob.Release = prev;
                     await Run(new List<Job> { prevJob });
@@ -2116,13 +2146,13 @@ partial class MainView
                 case "uninstall":
                     // Über OptiScaler geladenes ReShade läuft ohne OptiScaler nicht mehr: mit wegräumen
                     bool viaOpti = row.ReShade != null && row.ReShade.EndsWith("ReShade64.dll", StringComparison.OrdinalIgnoreCase);
-                    if (!Confirm("Deinstallieren", row.SourceText + " aus " + row.Name + " entfernen?\n\n"
-                            + (row.Source != null ? "Die OptiScaler.ini wird vorher in .optiscaler-hub-backups gesichert."
-                                : "Ihre Dateien (auch eine OptiScaler.ini) kommen nach .optiscaler-hub-backups (Ordner altbestand), nichts wird gelöscht. Ein fremder Uninstaller wird nicht gestartet"
-                                    + (row.Foreign == Legacy.Name ? ", der Eintrag von " + Legacy.Name + " unter Windows-Apps zeigt danach ins Leere." : "."))
-                            + " Das Spiel bleibt in der Liste."
-                            + (viaOpti ? "\n\nReShade wird nur über OptiScaler geladen und kommt mit in die Sicherung." : ""),
-                            "Deinstallieren")) break;
+                    if (!Confirm(Lang.T("Deinstallieren", "Uninstall"), Lang.T("{0} aus {1} entfernen?\n\n", "Remove {0} from {1}?\n\n", row.SourceText, row.Name)
+                            + (row.Source != null ? Lang.T("Die OptiScaler.ini wird vorher in .optiscaler-hub-backups gesichert.", "The OptiScaler.ini is backed up to .optiscaler-hub-backups first.")
+                                : Lang.T("Ihre Dateien (auch eine OptiScaler.ini) kommen nach .optiscaler-hub-backups (Ordner altbestand), nichts wird gelöscht. Ein fremder Uninstaller wird nicht gestartet", "Its files (including an OptiScaler.ini) go to .optiscaler-hub-backups (folder altbestand), nothing is deleted. A third-party uninstaller is not started")
+                                    + (row.Foreign == Legacy.Name ? Lang.T(", ihr Eintrag unter Windows-Apps zeigt danach ins Leere.", ", its entry under Windows apps then points to nothing.") : "."))
+                            + Lang.T(" Das Spiel bleibt in der Liste.", " The game stays in the list.")
+                            + (viaOpti ? Lang.T("\n\nReShade wird nur über OptiScaler geladen und kommt mit in die Sicherung.", "\n\nReShade is only loaded through OptiScaler and goes into the backup too.") : ""),
+                            Lang.T("Deinstallieren", "Uninstall"))) break;
                     if (!await Uninstall(row)) break;
                     if (viaOpti)
                     {
@@ -2131,7 +2161,7 @@ partial class MainView
                         await Task.Run(() => row.ReadReShade());
                         row.Changed();
                     }
-                    Status(row.Name + ": deinstalliert.");
+                    Status(row.Name + Lang.T(": deinstalliert.", ": uninstalled."));
                     break;
                 case "remove":
                     // Name und Bild bleiben gespeichert: beim erneuten Hinzufügen sind sie wieder da
@@ -2140,21 +2170,21 @@ partial class MainView
                     Core.SaveState(state);
                     rows.Remove(row);
                     selected.Remove(row.Dir);
-                    Status(row.Name + " aus der Liste entfernt. Installierte Dateien bleiben. Zurückholen: „Spiel hinzufügen“ und die EXE wählen.");
+                    Status(row.Name + Lang.T(" aus der Liste entfernt. Installierte Dateien bleiben. Zurückholen: „Spiel hinzufügen“ und die EXE wählen.", " removed from the list. Installed files stay. To get it back: “Add game” and pick the EXE."));
                     ApplyTab();
                     break;
                 case "add":
-                    var dlg = new OpenFileDialog { Filter = "Spiel-EXE (*.exe)|*.exe", Title = "EXE des Spiels auswählen (Unreal:…\\Binaries\\Win64\\…-Shipping.exe)" };
+                    var dlg = new OpenFileDialog { Filter = Lang.T("Spiel-EXE (*.exe)|*.exe", "Game EXE (*.exe)|*.exe"), Title = Lang.T("EXE des Spiels auswählen (Unreal:…\\Binaries\\Win64\\…-Shipping.exe)", "Pick the game EXE (Unreal: …\\Binaries\\Win64\\…-Shipping.exe)") };
                     if (dlg.ShowDialog(win) == true)
                     {
                         int count = state.games.Count;
                         string added = Core.AddGame(state, dlg.FileName);
                         string moved = string.Equals(added, System.IO.Path.GetDirectoryName(dlg.FileName), StringComparison.OrdinalIgnoreCase) ? ""
-                            : " Ordner der Shipping-EXE übernommen: " + added;
+                            : Lang.T(" Ordner der Shipping-EXE übernommen: ", " Used the folder of the Shipping EXE: ") + added;
                         if (state.games.Count == count)
                         {
                             var known = rows.FirstOrDefault(r => string.Equals(r.Dir, added, StringComparison.OrdinalIgnoreCase));
-                            Status((known != null ? known.Name : System.IO.Path.GetFileName(added)) + " ist schon in der Liste." + moved);
+                            Status((known != null ? known.Name : System.IO.Path.GetFileName(added)) + Lang.T(" ist schon in der Liste.", " is already in the list.") + moved);
                             break;
                         }
                         state.removed.RemoveAll(g => string.Equals(g, added, StringComparison.OrdinalIgnoreCase));
@@ -2164,7 +2194,7 @@ partial class MainView
                         if (fresh == null) break;
                         // neue Karte in einem anderen Reiter: auf „Alle“, damit sie zu sehen ist
                         if (fresh.Hidden) { activeTab = null; ApplyTab(); }
-                        Status(fresh.Name + " hinzugefügt." + moved);
+                        Status(fresh.Name + Lang.T(" hinzugefügt.", " added.") + moved);
                         var card = games.ItemContainerGenerator.ContainerFromItem(fresh) as FrameworkElement;
                         if (card != null) card.BringIntoView();
                     }
@@ -2175,13 +2205,13 @@ partial class MainView
                     break;
                 case "lib-add":
                     // Dateidialog als Ordnerwahl: WPF hat keinen eigenen Ordnerdialog
-                    var pickLib = new OpenFileDialog { Title = "Bibliotheksordner wählen: den Ordner öffnen, in dem die Spielordner liegen", FileName = "Ordner wählen",
+                    var pickLib = new OpenFileDialog { Title = Lang.T("Bibliotheksordner wählen: den Ordner öffnen, in dem die Spielordner liegen", "Pick a library folder: open the folder that holds the game folders"), FileName = Lang.T("Ordner wählen", "Select folder"),
                         CheckFileExists = false, ValidateNames = false };
                     if (pickLib.ShowDialog(win) != true) break;
                     string lib = System.IO.Path.GetDirectoryName(pickLib.FileName);
-                    if (!Directory.Exists(lib)) { Status("Ordner nicht gefunden: " + lib, true); break; }
-                    if (lib.TrimEnd('\\').Length <= 2) { Status("Ein ganzes Laufwerk geht nicht: bitte den Ordner öffnen, in dem die Spielordner liegen.", true); break; }
-                    if (state.libraries.Any(l => string.Equals(l.TrimEnd('\\'), lib.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) { Status(lib + " steht schon in der Liste."); break; }
+                    if (!Directory.Exists(lib)) { Status(Lang.T("Ordner nicht gefunden: ", "Folder not found: ") + lib, true); break; }
+                    if (lib.TrimEnd('\\').Length <= 2) { Status(Lang.T("Ein ganzes Laufwerk geht nicht: bitte den Ordner öffnen, in dem die Spielordner liegen.", "A whole drive does not work: please open the folder that holds the game folders."), true); break; }
+                    if (state.libraries.Any(l => string.Equals(l.TrimEnd('\\'), lib.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) { Status(lib + Lang.T(" steht schon in der Liste.", " is already in the list.")); break; }
                     state.libraries.Add(lib);
                     Core.SaveState(state);
                     ShowLibraries();
@@ -2191,7 +2221,7 @@ partial class MainView
                     state.libraries.Remove((string)((Button)el).CommandParameter);
                     Core.SaveState(state);
                     ShowLibraries();
-                    Status("Bibliotheksordner entfernt. Seine Spiele bleiben in der Liste.");
+                    Status(Lang.T("Bibliotheksordner entfernt. Seine Spiele bleiben in der Liste.", "Library folder removed. Its games stay in the list."));
                     break;
             }
         }
@@ -2226,7 +2256,7 @@ partial class MainView
 
     async Task PickCoverFile(GameRow row)
     {
-        var pick = new OpenFileDialog { Filter = "Bilder (*.jpg;*.jpeg;*.png;*.bmp;*.webp)|*.jpg;*.jpeg;*.png;*.bmp;*.webp", Title = "Bild für " + row.Name };
+        var pick = new OpenFileDialog { Filter = Lang.T("Bilder (*.jpg;*.jpeg;*.png;*.bmp;*.webp)|*.jpg;*.jpeg;*.png;*.bmp;*.webp", "Images (*.jpg;*.jpeg;*.png;*.bmp;*.webp)|*.jpg;*.jpeg;*.png;*.bmp;*.webp"), Title = Lang.T("Bild für {0}", "Image for {0}", row.Name) };
         if (pick.ShowDialog(win) != true) return;
         string covers = System.IO.Path.Combine(Core.Home, "covers");
         Directory.CreateDirectory(covers);
@@ -2238,7 +2268,7 @@ partial class MainView
         catch (Exception)
         {
             File.Delete(copy);
-            Status("Bild lässt sich nicht laden: " + pick.FileName, true);
+            Status(Lang.T("Bild lässt sich nicht laden: ", "Image cannot be loaded: ") + pick.FileName, true);
             return;
         }
         SetCustomCover(row, copy);
@@ -2271,13 +2301,13 @@ partial class MainView
             using (var p = Process.Start(start)) await Task.Run(() => p.WaitForExit());
             bool now = await Task.Run(() => Core.DlssIndicator()) == true;
             indicatorSwitch.IsChecked = now;
-            if (now == on) Status("DLSS-Indikator " + (on ? "eingeschaltet" : "ausgeschaltet") + ". Gilt nach einem Neustart des Spiels.");
-            else Status("DLSS-Indikator wurde nicht geändert.", true);
+            if (now == on) Status(Lang.T("DLSS-Indikator ", "DLSS indicator ") + (on ? Lang.T("eingeschaltet", "turned on") : Lang.T("ausgeschaltet", "turned off")) + Lang.T(". Gilt nach einem Neustart des Spiels.", ". Takes effect after the game restarts."));
+            else Status(Lang.T("DLSS-Indikator wurde nicht geändert.", "The DLSS indicator was not changed."), true);
         }
         catch (Win32Exception ex)
         {
             indicatorSwitch.IsChecked = !on;
-            Status(ex.NativeErrorCode == 1223 ? "Abgebrochen: Ohne Administratorrechte bleibt der DLSS-Indikator, wie er ist." : ex.Message, true);
+            Status(ex.NativeErrorCode == 1223 ? Lang.T("Abgebrochen: Ohne Administratorrechte bleibt der DLSS-Indikator, wie er ist.", "Cancelled: Without administrator rights the DLSS indicator stays as it is.") : ex.Message, true);
         }
         catch (Exception ex) { indicatorSwitch.IsChecked = !on; Status(ex.Message, true); }
         finally { indicatorSwitch.IsEnabled = true; }
@@ -2291,7 +2321,7 @@ partial class MainView
         try
         {
             await Task.Run(() => Core.SetBackgroundCheck(on));
-            Status(on ? "Windows-Meldung eingeschaltet." : "Windows-Meldung ausgeschaltet.");
+            Status(on ? Lang.T("Windows-Meldung eingeschaltet.", "Windows notification turned on.") : Lang.T("Windows-Meldung ausgeschaltet.", "Windows notification turned off."));
         }
         catch (Exception ex)
         {
@@ -2340,6 +2370,8 @@ static class Program
     {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
         if (!Core.Isolated) Core.RemoveOldSetups(Core.Home);
+        // Kommandozeile und Windows-Meldung: gespeicherte Sprache, sonst Deutsch
+        Lang.En = Lang.Saved() == "en";
         if (args.Length > 0) return Cli(args);
         // Ein Fenster je Home-Ordner: Tests mit eigenem OSHUB_HOME laufen neben der installierten App
         bool first;
@@ -2360,7 +2392,7 @@ static class Program
                     bool dated = other != null && other.Major == 1 && other.Minor == 0 && other.Build > 1000;
                     if (other != null && (other < Core.AppVersion || dated))
                     {
-                        MessageBox.Show("Eine ältere Version von " + Core.AppName + " läuft noch. Bitte schließen und neu starten.", Core.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show(Lang.T("Eine ältere Version von {0} läuft noch. Bitte schließen und neu starten.", "An older version of {0} is still running. Please close it and start again.", Core.AppName), Core.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
                         return 1;
                     }
                     if (IsIconic(h)) ShowWindow(h, 9);
@@ -2370,11 +2402,18 @@ static class Program
                 return 0;
             }
             var app = new Application();
+            if (Lang.Saved() == null)
+            {
+                // ohne Fenster darf der Dialog die App nicht beenden
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                Lang.En = MainView.AskLanguage() == "en";
+                app.ShutdownMode = ShutdownMode.OnLastWindowClose;
+            }
             // Auffangnetz: ein übersehener Fehler beendet die App nicht, sondern landet im Protokoll
             app.DispatcherUnhandledException += (s, e) =>
             {
                 Core.Log("Unerwarteter Fehler: " + e.Exception);
-                MessageBox.Show("Unerwarteter Fehler: " + e.Exception.Message + "\n\nDetails stehen in " + System.IO.Path.Combine(Core.Home, "log.txt") + ".",
+                MessageBox.Show(Lang.T("Unerwarteter Fehler: {0}\n\nDetails stehen in {1}.", "Unexpected error: {0}\n\nDetails are in {1}.", e.Exception.Message, System.IO.Path.Combine(Core.Home, "log.txt")),
                     Core.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
                 e.Handled = true;
             };
@@ -2384,7 +2423,7 @@ static class Program
             catch (Exception e)
             {
                 Core.Log("Start fehlgeschlagen: " + e);
-                MessageBox.Show("Start fehlgeschlagen: " + e.Message + "\n\nDetails stehen in " + System.IO.Path.Combine(Core.Home, "log.txt") + ".",
+                MessageBox.Show(Lang.T("Start fehlgeschlagen: {0}\n\nDetails stehen in {1}.", "Start failed: {0}\n\nDetails are in {1}.", e.Message, System.IO.Path.Combine(Core.Home, "log.txt")),
                     Core.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }
@@ -2411,6 +2450,7 @@ static class Program
             switch (args[0])
             {
                 case "--selftest":
+                    Lang.En = false; // die Prüfungen vergleichen deutsche Texte; Lang.SelfTest prüft Englisch selbst
                     Core.SelfTest();
                     if (MainView.LoadBackdrop() == null) throw new Exception("SELFTEST FEHLER: Hintergrundbild fehlt in der exe");
                     if (string.Join(",", GameRow.TechMarks(new[] { "XeSS", "Streamline", "DirectStorage", "FSR", "DLSS" }).Select(m => m.Key)) != "DLSS,FSR,XeSS")
@@ -2440,7 +2480,7 @@ static class Program
                     if (System.Threading.Mutex.TryOpenExisting(GuiMutex, out gui))
                     {
                         gui.Dispose();
-                        MessageBox.Show("Bitte zuerst das Fenster von " + Core.AppName + " schließen.", Core.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        MessageBox.Show(Lang.T("Bitte zuerst das Fenster von {0} schließen.", "Please close the window of {0} first.", Core.AppName), Core.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
                         return 1;
                     }
                     Core.UninstallApp();
@@ -2528,6 +2568,28 @@ static class Program
             Core.Log(args[0] + ": " + e);
             Console.WriteLine("FEHLER: " + e.Message);
             return 1;
+        }
+    }
+}
+
+// Anzeigetexte für Schlüssel, die im Code Bezeichner bleiben (Launcher-Reiter, Zeilen der Übersicht)
+static class AppText
+{
+    // "Alle" und "Eigene" stehen so in state.json und in Vergleichen: nur die Anzeige wechselt die Sprache
+    public static string TabText(string key)
+    {
+        return key == "Alle" ? Lang.T("Alle", "All") : key == "Eigene" ? Lang.T("Eigene", "Custom") : key;
+    }
+
+    public static string OverviewLabel(string key)
+    {
+        switch (key)
+        {
+            case "Paket": return Lang.T("Paket", "Package");
+            case "Erkannte APIs": return Lang.T("Erkannte APIs", "Detected APIs");
+            case "Ordner": return Lang.T("Ordner", "Folder");
+            case "Hinweis": return Lang.T("Hinweis", "Note");
+            default: return key;
         }
     }
 }

@@ -8,8 +8,11 @@ using System.Linq;
 // Eine zulässige Fassung; Size 0 = Größe unbekannt, dann zählt nur die Prüfsumme.
 class ModelVersion
 {
-    public string Id, Label, Cards, Sha;
+    public string Id, Sha, LabelDe, LabelEn, CardsDe, CardsEn;
     public long Size;
+    // Label und Cards folgen der Sprache; ohne englische Fassung gilt die deutsche (Selbsttest)
+    public string Label { get { return Lang.En && LabelEn != null ? LabelEn : LabelDe; } set { LabelDe = value; } }
+    public string Cards { get { return Lang.En && CardsEn != null ? CardsEn : CardsDe; } set { CardsDe = value; } }
 }
 
 // Vorrat je Fassung unter Dir\<Kennung>\nvngx_dlssnr.dll, Merkzettel und eigene Wahl in Dir; der Selbsttest setzt kleine Temp-Dateien ein.
@@ -26,12 +29,12 @@ static partial class Core
     // Eine neue Fassung wird nur durch einen neuen Eintrag freigegeben, nach Prüfung.
     static readonly ModelVersion[] ModelVersions =
     {
-        new ModelVersion { Id = "310.8-nvidia", Label = "NVIDIA-Original 310.8", Cards = "RTX 50", Sha = "E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E" },
-        new ModelVersion { Id = "310.8-mod", Label = "veränderte Fassung 310.8", Cards = "RTX 20, 30 und 40", Sha = "E67DEE209320CDAFE0E93E45675D7AA34323A53ACC57A72B2E40A181581C989A" },
-        new ModelVersion { Id = "310.9.16", Label = "Fassung 310.9.16", Cards = "RTX 20 bis 50, als Ersatz", Sha = "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", Size = 276162560 },
+        new ModelVersion { Id = "310.8-nvidia", Label = "NVIDIA-Original 310.8", LabelEn = "NVIDIA original 310.8", Cards = "RTX 50", Sha = "E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E" },
+        new ModelVersion { Id = "310.8-mod", Label = "veränderte Fassung 310.8", LabelEn = "Modified version 310.8", Cards = "RTX 20, 30 und 40", CardsEn = "RTX 20, 30 and 40", Sha = "E67DEE209320CDAFE0E93E45675D7AA34323A53ACC57A72B2E40A181581C989A" },
+        new ModelVersion { Id = "310.9.16", Label = "Fassung 310.9.16", LabelEn = "Version 310.9.16", Cards = "RTX 20 bis 50, als Ersatz", CardsEn = "RTX 20 to 50, as a fallback", Sha = "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", Size = 276162560 },
     };
-    public const string ModelUnchecked = "Modell-Datei nicht geprüft";
-    const string ModelHint = "Modell-Datei in den Einstellungen wählen (dort auch die Anleitung von F5)";
+    public static string ModelUnchecked { get { return Lang.T("Modell-Datei nicht geprüft", "Model file not checked"); } }
+    static string ModelHint { get { return Lang.T("Modell-Datei in den Einstellungen wählen (zu bekommen im Discord von RenoDX)", "Choose the model file in Settings (you can get it in the RenoDX Discord)"); } }
 
     static Model PinnedModel()
     {
@@ -88,7 +91,7 @@ static partial class Core
             if (m.Copy != null) m.Copy(from, tmp);
             else File.Copy(from, tmp, true);
             var v = KnownModel(m, tmp, true);
-            if (v == null) throw new Exception("Prüfsumme von " + from + " passt zu keiner bekannten Fassung, nicht übernommen");
+            if (v == null) throw new Exception(Lang.T("Prüfsumme von {0} passt zu keiner bekannten Fassung, nicht übernommen", "Checksum of {0} matches no known version, not adopted", from));
             string to = StoreFile(m, v);
             var there = KnownModel(m, to, false);
             if (there == v) return v;
@@ -147,18 +150,18 @@ static partial class Core
         if (File.Exists(file))
         {
             var have = KnownModel(m, file, false);
-            if (have == null) return "andere Fassung von " + ModelName + " vorhanden, nicht ersetzt";
+            if (have == null) return Lang.T("andere Fassung von {0} vorhanden, nicht ersetzt", "another version of {0} is present, not replaced", ModelName);
             // geprüft und bekannt: ein Fehler ab hier betrifft nur den Vorrat, nicht die Datei im Spiel
             try { if (!StoreHas(m, have)) Adopt(m, file); }
             catch (Exception e)
             {
                 Log("Modell-Datei " + file + " nicht in den Vorrat: " + e);
-                return "bekannte " + ModelName + " (" + have.Label + ") nicht in den Vorrat übernommen: " + e.Message;
+                return Lang.T("bekannte {0} ({1}) nicht in den Vorrat übernommen: {2}", "known {0} ({1}) not added to the model store: {2}", ModelName, have.Label, e.Message);
             }
             return null;
         }
         var want = Wanted(m);
-        if (want.Length == 0) return DlssnrMissing + ": Grafikkarte nicht erkannt, " + ModelHint;
+        if (want.Length == 0) return DlssnrMissing + Lang.T(": Grafikkarte nicht erkannt, ", ": graphics card not detected, ") + ModelHint;
         var use = want.FirstOrDefault(v => StoreHas(m, v));
         if (use == null)
         {
@@ -173,16 +176,16 @@ static partial class Core
                 if (StoreHas(m, want[0])) break;
             }
             use = want.FirstOrDefault(v => StoreHas(m, v));
-            if (use == null) return DlssnrMissing + ": keine passende Fassung im Vorrat oder in einem anderen Spiel, " + ModelHint;
+            if (use == null) return DlssnrMissing + Lang.T(": keine passende Fassung im Vorrat oder in einem anderen Spiel, ", ": no matching version in the model store or in another game, ") + ModelHint;
         }
         CopyVia(StoreFile(m, use), file);
-        string done = "Modell-Datei " + ModelName + " eingesetzt (" + use.Label + ")";
+        string done = Lang.T("Modell-Datei {0} eingesetzt ({1})", "Model file {0} installed ({1})", ModelName, use.Label);
         // in die Dateiliste: die Deinstallation von F5 entfernt sie mit (vorher kommt sie in den Vorrat, ModelRescue)
         try { File.AppendAllLines(Path.Combine(dir, Manifest), new[] { "file=" + ModelName }); }
         catch (Exception e)
         {
             Log("Dateiliste in " + dir + ": " + e);
-            return done + ", aber nicht in die Dateiliste eingetragen: " + e.Message;
+            return done + Lang.T(", aber nicht in die Dateiliste eingetragen: ", ", but not added to the file list: ") + e.Message;
         }
         return done;
     }
@@ -217,7 +220,7 @@ static partial class Core
         MoveOldStore(m);
         var v = Adopt(m, file);
         File.WriteAllText(Path.Combine(m.Dir, "gewaehlt.txt"), v.Id);
-        return v.Label + " erkannt (für " + v.Cards + ") und in den Vorrat übernommen";
+        return Lang.T("{0} erkannt (für {1}) und in den Vorrat übernommen", "{0} detected (for {1}) and added to the model store", v.Label, v.Cards);
     }
 
     // Für die Einstellungen: je Fassung, ob sie im Vorrat liegt, dazu die erkannte Grafikkarte und was F5 bekommt.
@@ -225,10 +228,10 @@ static partial class Core
     {
         var m = PinnedModel();
         MoveOldStore(m);
-        var lines = m.Versions.Select(v => v.Label + " (für " + v.Cards + "): " + (StoreHas(m, v) ? "im Vorrat" : "nicht im Vorrat")).ToList();
+        var lines = m.Versions.Select(v => Lang.T("{0} (für {1}): ", "{0} (for {1}): ", v.Label, v.Cards) + (StoreHas(m, v) ? Lang.T("im Vorrat", "in the model store") : Lang.T("nicht im Vorrat", "not in the model store"))).ToList();
         var want = Wanted(m);
-        lines.Add("Grafikkarte: " + (m.Gpu == "" ? "nicht erkannt" : m.Gpu) + ". "
-            + (want.Length > 0 ? "F5 bekommt " + string.Join(", ersatzweise ", want.Select(v => v.Label)) + "." : "Grafikkarte nicht erkannt, Modell-Datei wählen."));
+        lines.Add(Lang.T("Grafikkarte: ", "Graphics card: ") + (m.Gpu == "" ? Lang.T("nicht erkannt", "not detected") : m.Gpu) + ". "
+            + (want.Length > 0 ? Lang.T("F5 bekommt ", "F5 gets ") + string.Join(Lang.T(", ersatzweise ", ", as a fallback "), want.Select(v => v.Label)) + "." : Lang.T("Grafikkarte nicht erkannt, Modell-Datei wählen.", "Graphics card not detected, choose a model file.")));
         return string.Join("\n", lines);
     }
 

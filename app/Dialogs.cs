@@ -35,8 +35,8 @@ partial class MainView
         string ini = System.IO.Path.Combine(row.Dir, "OptiScaler.ini");
         if (!File.Exists(ini))
         {
-            host.Children.Add(new TextBlock { Text = "Erst OptiScaler installieren, dann lässt sich Frame Generation einstellen.", Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap });
-            Status("Erst OptiScaler installieren, dann lässt sich Frame Generation einstellen.");
+            host.Children.Add(new TextBlock { Text = Lang.T("Erst OptiScaler installieren, dann lässt sich Frame Generation einstellen.", "Install OptiScaler first, then you can set up Frame Generation."), Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap });
+            Status(Lang.T("Erst OptiScaler installieren, dann lässt sich Frame Generation einstellen.", "Install OptiScaler first, then you can set up Frame Generation."));
             return;
         }
         Dictionary<string, string> values;
@@ -75,12 +75,12 @@ partial class MainView
         if (probe.GameUpscaler) found.Add("Upscaler (DLSS/FSR/XeSS)");
         panel.Children.Add(new TextBlock
         {
-            Text = "Grafikkarte: " + (probe.Gpu == "" ? "nicht erkannt" : probe.Gpu) + "\nIm Spiel gefunden: " + (found.Count == 0 ? "nichts davon" : string.Join(", ", found)),
+            Text = Lang.T("Grafikkarte: ", "Graphics card: ") + (probe.Gpu == "" ? Lang.T("nicht erkannt", "not detected") : probe.Gpu) + Lang.T("\nIm Spiel gefunden: ", "\nFound in the game: ") + (found.Count == 0 ? Lang.T("nichts davon", "none of these") : string.Join(", ", found)),
             Foreground = muted, TextWrapping = wrapText
         });
         var tipPanel = new StackPanel();
         // „Tipp“ wie an den Auswahlknöpfen; ohne Fläche, sonst wiegt er mehr als die Warnung darüber und sieht wie eine gewählte Karte aus
-        tipPanel.Children.Add(new TextBlock { Text = "Tipp", FontWeight = FontWeights.SemiBold, Foreground = green });
+        tipPanel.Children.Add(new TextBlock { Text = Lang.T("Tipp", "Recommended"), FontWeight = FontWeights.SemiBold, Foreground = green });
         foreach (string r in tip.Reasons)
         {
             // hängender Einzug: Folgezeilen beginnen unter dem Text, nicht unter dem Punkt
@@ -91,7 +91,7 @@ partial class MainView
             item.Children.Add(new TextBlock { Text = r, TextWrapping = wrapText });
             tipPanel.Children.Add(item);
         }
-        var apply = new Button { Content = "Tipp übernehmen", Style = (Style)win.Resources["Primary"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+        var apply = new Button { Content = Lang.T("Tipp übernehmen", "Use recommended"), Style = (Style)win.Resources["Primary"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
         tipPanel.Children.Add(apply);
         panel.Children.Add(new Border
         {
@@ -138,7 +138,7 @@ partial class MainView
                 {
                     var label = new StackPanel { Orientation = Orientation.Horizontal };
                     label.Children.Add(new TextBlock { Text = o.Label });
-                    if (o.Value == tv) label.Children.Add(new TextBlock { Text = "Tipp", Foreground = green, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 1, 0, 0) });
+                    if (o.Value == tv) label.Children.Add(new TextBlock { Text = Lang.T("Tipp", "Recommended"), Foreground = green, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 1, 0, 0) });
                     var b = new RadioButton { GroupName = id, Style = choice, Tag = o.Value, Content = label, ToolTip = o.Hint, Margin = new Thickness(0, 0, 8, 8), IsChecked = o == match };
                     AutomationProperties.SetName(b, set.Label + ": " + o.Label);
                     string value = o.Value;
@@ -194,16 +194,16 @@ partial class MainView
                 var o = set.Options == null ? null : set.Options.FirstOrDefault(x => x.Value.Equals(current[set.Id], StringComparison.OrdinalIgnoreCase));
                 string warn = Core.FgWarning(probe, set.Id, current[set.Id], get("FrameGen.FGNvngxReplacement"));
                 if (set.Id == "FrameGen.Enabled" && get(set.Id) == "true" && (input == "nofg" || output == "nofg"))
-                    warn = "Quelle und Ausgabe wählen, sonst erzeugt OptiScaler keine Zwischenbilder.";
-                hints[set.Id].Text = (o != null ? o.Hint : set.Options == null ? "Bilder pro Sekunde, die nicht überschritten werden, inklusive erzeugter Bilder. 0 = kein Limit." : "Eigener Wert: " + current[set.Id])
-                    + (warn != null ? "\nAchtung: " + warn : "");
+                    warn = Lang.T("Quelle und Ausgabe wählen, sonst erzeugt OptiScaler keine Zwischenbilder.", "Choose a source and an output, otherwise OptiScaler will not generate any frames in between.");
+                hints[set.Id].Text = (o != null ? o.Hint : set.Options == null ? Lang.T("Bilder pro Sekunde, die nicht überschritten werden, inklusive erzeugter Bilder. 0 = kein Limit.", "Frames per second that will not be exceeded, including generated frames. 0 = no limit.") : Lang.T("Eigener Wert: ", "Custom value: ") + current[set.Id])
+                    + (warn != null ? Lang.T("\nAchtung: ", "\nWarning: ") + warn : "");
                 hints[set.Id].Foreground = warn != null ? amber : muted;
             }
             // Werte, die in dieser INI fehlen, kann der Knopf ohnehin nicht setzen
             bool active = tip.Values.All(kv => !current.ContainsKey(kv.Key) || string.Equals(current[kv.Key], kv.Value, StringComparison.OrdinalIgnoreCase)
                 || (boxes.ContainsKey(kv.Key) && !noLimit(kv.Key)));
             apply.IsEnabled = !active;
-            apply.Content = active ? "Tipp ist eingestellt" : "Tipp übernehmen";
+            apply.Content = active ? Lang.T("Tipp ist eingestellt", "Recommended is set") : Lang.T("Tipp übernehmen", "Use recommended");
         };
         refresh();
         apply.Click += (s, e) =>
@@ -218,7 +218,7 @@ partial class MainView
 
         panel.Children.Add(new TextBlock
         {
-            Text = "Gilt beim nächsten Spielstart. Spiel dabei geschlossen lassen: Speicherst du im OptiScaler-Overlay, überschreibt es diese Werte.",
+            Text = Lang.T("Gilt beim nächsten Spielstart. Spiel dabei geschlossen lassen: Speicherst du im OptiScaler-Overlay, überschreibt es diese Werte.", "Applies the next time you start the game. Keep the game closed meanwhile: if you save in the OptiScaler overlay, it overwrites these values."),
             Foreground = muted, TextWrapping = wrapText, Margin = new Thickness(0, 14, 0, 0)
         });
         // Mit Warnung am FPS-Limit nicht speichern: der Hinweis steht schon unter dem Feld, nur dorthin scrollen
@@ -234,7 +234,7 @@ partial class MainView
         {
             // Nur Geändertes schreiben: "auto" und eigene Werte bleiben, wenn man sie nicht anfasst
             var changes = changed();
-            if (changes.Count == 0) { Status("Nichts geändert."); return; }
+            if (changes.Count == 0) { Status(Lang.T("Nichts geändert.", "Nothing changed.")); return; }
             // ein Preset für alle wirkt nur mit RenderPresetOverride=true
             string preset, overrideOn;
             if (changes.TryGetValue("DLSS.RenderPresetForAll", out preset) && preset != "0" && values.TryGetValue("DLSS.RenderPresetOverride", out overrideOn)
@@ -250,13 +250,13 @@ partial class MainView
                     if (initial.ContainsKey(kv.Key)) initial[kv.Key] = current[kv.Key];
                 }
                 bool running = await Task.Run(() => Core.RunningProcess(row.Dir) != null);
-                Status(running ? "Gespeichert. Spiel läuft: im Overlay nicht speichern, gilt nach Neustart."
-                    : "Einstellungen für " + row.Name + " gespeichert. Gilt beim nächsten Spielstart.");
+                Status(running ? Lang.T("Gespeichert. Spiel läuft: im Overlay nicht speichern, gilt nach Neustart.", "Saved. The game is running: do not save in the overlay, it applies after a restart.")
+                    : Lang.T("Einstellungen für {0} gespeichert. Gilt beim nächsten Spielstart.", "Settings for {0} saved. Applies the next time you start the game.", row.Name));
             }
             catch (Exception ex) { Status(ex.Message, true); }
         };
 
-        var store = new Button { Content = "Speichern", Style = (Style)win.Resources["Primary"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 16, 0, 0) };
+        var store = new Button { Content = Lang.T("Speichern", "Save"), Style = (Style)win.Resources["Primary"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 16, 0, 0) };
         store.SetBinding(UIElement.IsEnabledProperty, "CanFrameGen"); // gesperrt, solange das Spiel arbeitet
         bool saving = false;
         store.Click += async (s, e) =>
@@ -306,7 +306,7 @@ partial class MainView
         ok.IsDefault = false;
         // dieselbe gefüllte Hauptaktion wie „Alle aktualisieren“; Höhe wie „Abbrechen“.
         // Entfernen und Verwerfen sind nie grün: ruhiger Knopf mit roter Schrift
-        if (verb == "Verwerfen" || verb == "Entfernen" || verb == "Deinstallieren")
+        if (verb == Lang.T("Verwerfen", "Discard") || verb == Lang.T("Entfernen", "Remove") || verb == Lang.T("Deinstallieren", "Uninstall"))
         {
             ok.Style = (Style)win.Resources["Quiet"];
             ok.Foreground = GameRow.Red;
@@ -345,11 +345,11 @@ partial class MainView
         UpdateReport r = Core.LoadReport(row.Dir);
         if (r == null)
         {
-            Inform("Änderungen des letzten Updates", "Noch kein Update über " + Core.AppName + " in diesem Spiel. Nach dem nächsten Update steht hier, welche INI-Werte übernommen, geändert oder zu prüfen sind.");
+            Inform(Lang.T("Änderungen des letzten Updates", "What's new in the last update"), Lang.T("Noch kein Update über {0} in diesem Spiel. Nach dem nächsten Update steht hier, welche INI-Werte übernommen, geändert oder zu prüfen sind.", "No update through {0} in this game yet. After the next update, this shows which INI values were kept, changed or need a look.", Core.AppName));
             return;
         }
         var body = new StackPanel();
-        bool en = false;
+        bool en = Lang.En;
         Action fill = null;
         Func<string, double, TextBlock> head = (text, top) => new TextBlock { Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 6) };
         fill = () =>
@@ -365,8 +365,8 @@ partial class MainView
 
             body.Children.Add(head("OptiScaler.ini", 16));
             if (!r.Merged)
-                body.Children.Add(new TextBlock { Text = en ? "Your old OptiScaler.ini was not carried over (first install or a different package). The update's file is used as is."
-                    : "Deine alte OptiScaler.ini wurde nicht übernommen (Erstinstallation oder anderes Paket). Die Datei des Updates gilt unverändert.", TextWrapping = TextWrapping.Wrap });
+                body.Children.Add(new TextBlock { Text = en ? "Your old OptiScaler.ini was not carried over (first install, or a third-party installation before). The update's file is used as is."
+                    : "Deine alte OptiScaler.ini wurde nicht übernommen (Erstinstallation oder vorher eine fremde Installation). Die Datei des Updates gilt unverändert.", TextWrapping = TextWrapping.Wrap });
             else if (r.Changes.Count == 0)
                 body.Children.Add(new TextBlock { Text = en ? "Nothing to report: every value matches the new version." : "Nichts zu melden: alle Werte passen zur neuen Version.", TextWrapping = TextWrapping.Wrap });
             if (r.Merged && !r.Template)
@@ -406,7 +406,7 @@ partial class MainView
                                 try { Core.SaveReport(row.Dir, r); } catch (Exception) { } // INI ist geschrieben; nur der Vermerk im Bericht fehlt dann
                                 fill();
                                 bool running = await Task.Run(() => Core.RunningProcess(row.Dir) != null);
-                                Status(row.Name + ": " + id + " = " + item.After + (running ? ". Spiel läuft: im Overlay nicht speichern, gilt nach Neustart." : ". Gilt beim nächsten Spielstart."));
+                                Status(row.Name + ": " + id + " = " + item.After + (running ? Lang.T(". Spiel läuft: im Overlay nicht speichern, gilt nach Neustart.", ". The game is running: do not save in the overlay, it applies after a restart.") : Lang.T(". Gilt beim nächsten Spielstart.", ". Applies the next time you start the game.")));
                             }
                             catch (Exception ex) { Status(ex.Message, true); Inform(en ? "Not changed" : "Nicht geändert", ex.Message); }
                         };
@@ -418,14 +418,14 @@ partial class MainView
             NotesBlock(body, r.Notes, r.Page, en);
         };
         fill();
-        Inform("Änderungen des letzten Updates", body, 640);
+        Inform(Lang.T("Änderungen des letzten Updates", "What's new in the last update"), body, 640);
     }
 
     // Release-Notizen einer verfügbaren Version, vor dem Update
     void ShowNotes(Release r)
     {
         var body = new StackPanel();
-        NotesBlock(body, r.Notes, r.Page, false);
+        NotesBlock(body, r.Notes, r.Page, Lang.En);
         Inform(r.Source.Name + " " + Core.Short(r.Version), body, 640);
     }
 
@@ -456,7 +456,7 @@ partial class MainView
     StackPanel Buttons(Window dlg, string okText)
     {
         var ok = new Button { Content = okText, IsDefault = true, Style = (Style)win.Resources["Primary"], Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Abbrechen", IsCancel = true, Style = (Style)win.Resources["Quiet"] };
+        var cancel = new Button { Content = Lang.T("Abbrechen", "Cancel"), IsCancel = true, Style = (Style)win.Resources["Quiet"] };
         ok.Click += (s, e) => dlg.DialogResult = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         buttons.Children.Add(ok);
@@ -508,38 +508,38 @@ partial class MainView
             new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 8) };
 
         // Liefert GitHub gerade kein Paket, lässt sich nichts installieren
-        const string offline = "Gerade nicht verfügbar: GitHub liefert kein Paket. Später oben rechts „Nach Updates suchen“.";
+        string offline = Lang.T("Gerade nicht verfügbar: GitHub liefert kein Paket. Später oben rechts „Nach Updates suchen“.", "Not available right now: GitHub returns no package. Later, use “Check for updates” at the top right.");
         bool hasF5 = latest.ContainsKey(Core.F5);
         var f5 = card("OptiScaler F5", !hasF5 ? offline
-            : "DirectX 11, DirectX 12 und Vulkan. Experimentell. Die Modell-Datei nvngx_dlssnr.dll passend zur Grafikkarte kommt aus dem Vorrat oder einem anderen Spiel dazu; fehlt sie, in den Einstellungen wählen.");
+            : Lang.T("DirectX 11, DirectX 12 und Vulkan. Experimentell. Die Modell-Datei nvngx_dlssnr.dll passend zur Grafikkarte kommt aus dem Vorrat oder einem anderen Spiel dazu; fehlt sie, in den Einstellungen wählen.", "DirectX 11, DirectX 12 and Vulkan. Experimental. The model file nvngx_dlssnr.dll matching your graphics card is added from the model store or another game; if it is missing, choose it in Settings."));
         f5.Margin = new Thickness(0, 0, 0, 8);
 
         var apiButtons = Core.Apis.Select(api => new RadioButton
         {
             GroupName = "api", Style = choice, Tag = api, Margin = new Thickness(0, 0, 8, 0),
-            Content = new TextBlock { Text = GameRow.ApiName(api) + (row.Apis != null && row.Apis.Contains(api) ? " (erkannt)" : "") }
+            Content = new TextBlock { Text = GameRow.ApiName(api) + (row.Apis != null && row.Apis.Contains(api) ? Lang.T(" (erkannt)", " (detected)") : "") }
         }).ToList();
         var apiRow = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var b in apiButtons) apiRow.Children.Add(b);
         var apiPanel = new StackPanel();
-        apiPanel.Children.Add(heading("Grafik-API des Spiels"));
+        apiPanel.Children.Add(heading(Lang.T("Grafik-API des Spiels", "The game's graphics API")));
         apiPanel.Children.Add(apiRow);
 
         string existing = row.ReShade == null ? null : System.IO.Path.GetFileName(row.ReShade);
-        var rsNone = radio("reshade", "Ohne ReShade", existing != null ? "Das vorhandene ReShade (" + existing + ") bleibt, wie es ist." : "Nur OptiScaler.");
-        var rsVia = radio("reshade", "ReShade über OptiScaler laden (Tipp)",
-            "Neuestes ReShade mit Add-on-Unterstützung als ReShade64.dll und alle Effektpakete. OptiScaler lädt es selbst (LoadReshade=true wird gesetzt), so stören sich beide nicht.");
-        var rsSep = radio("reshade", "ReShade getrennt",
-            "Neuestes ReShade mit allen Effektpaketen unter eigenem DLL-Namen neben OptiScaler. LoadReshade wird auf false gesetzt.");
+        var rsNone = radio("reshade", Lang.T("Ohne ReShade", "Without ReShade"), existing != null ? Lang.T("Das vorhandene ReShade ({0}) bleibt, wie es ist.", "The existing ReShade ({0}) stays as it is.", existing) : Lang.T("Nur OptiScaler.", "OptiScaler only."));
+        var rsVia = radio("reshade", Lang.T("ReShade über OptiScaler laden (Tipp)", "Load ReShade through OptiScaler (recommended)"),
+            Lang.T("Neuestes ReShade mit Add-on-Unterstützung als ReShade64.dll und alle Effektpakete. OptiScaler lädt es selbst (LoadReshade=true wird gesetzt), so stören sich beide nicht.", "Latest ReShade with add-on support as ReShade64.dll, plus all effect packs. OptiScaler loads it itself (LoadReshade=true is set), so the two do not interfere."));
+        var rsSep = radio("reshade", Lang.T("ReShade getrennt", "ReShade on its own"),
+            Lang.T("Neuestes ReShade mit allen Effektpaketen unter eigenem DLL-Namen neben OptiScaler. LoadReshade wird auf false gesetzt.", "Latest ReShade with all effect packs under its own DLL name next to OptiScaler. LoadReshade is set to false."));
         var remove = new CheckBox
         {
             Style = (Style)win.Resources["Switch"], Margin = new Thickness(0, 4, 0, 0),
-            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 440, Text = "Vorhandenes ReShade vorher entfernen (wird samt Shadern, Add-ons und Einstellungen gesichert)." }
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 440, Text = Lang.T("Vorhandenes ReShade vorher entfernen (wird samt Shadern, Add-ons und Einstellungen gesichert).", "Remove the existing ReShade first (it is backed up together with shaders, add-ons and settings).") }
         };
         var replaceNote = new TextBlock
         {
             Foreground = muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
-            Text = "Die alte ReShade-DLL (" + existing + ") kommt in die Sicherung. Einstellungen, Presets und Add-ons bleiben."
+            Text = Lang.T("Die alte ReShade-DLL ({0}) kommt in die Sicherung. Einstellungen, Presets und Add-ons bleiben.", "The old ReShade DLL ({0}) goes into the backup. Settings, presets and add-ons stay.", existing)
         };
         var reshadePanel = new StackPanel();
         reshadePanel.Children.Add(heading("ReShade"));
@@ -552,8 +552,8 @@ partial class MainView
         Func<TextBox> nameBox = () => new TextBox { Width = 190, Style = (Style)win.Resources["Field"] };
         var optiName = nameBox();
         var rsName = nameBox();
-        AutomationProperties.SetName(optiName, "DLL-Name für OptiScaler");
-        AutomationProperties.SetName(rsName, "DLL-Name für ReShade");
+        AutomationProperties.SetName(optiName, Lang.T("DLL-Name für OptiScaler", "DLL name for OptiScaler"));
+        AutomationProperties.SetName(rsName, Lang.T("DLL-Name für ReShade", "DLL name for ReShade"));
         Func<WrapPanel> chips = () => new WrapPanel { Margin = new Thickness(100, 6, 0, 0) };
         var optiChips = chips();
         var rsChips = chips();
@@ -585,34 +585,34 @@ partial class MainView
             }
         };
         var rsNameRow = nameBlock("ReShade", rsName, rsChips, rsHint);
-        var viaNote = new TextBlock { Foreground = muted, Margin = new Thickness(0, 0, 0, 8), Text = "ReShade heißt fest ReShade64.dll, unter diesem Namen lädt OptiScaler es." };
+        var viaNote = new TextBlock { Foreground = muted, Margin = new Thickness(0, 0, 0, 8), Text = Lang.T("ReShade heißt fest ReShade64.dll, unter diesem Namen lädt OptiScaler es.", "ReShade is always named ReShade64.dll; OptiScaler loads it under that name.") };
         var namesPanel = new StackPanel();
-        namesPanel.Children.Add(heading("DLL-Namen"));
+        namesPanel.Children.Add(heading(Lang.T("DLL-Namen", "DLL names")));
         namesPanel.Children.Add(nameBlock("OptiScaler", optiName, optiChips, optiHint));
         namesPanel.Children.Add(rsNameRow);
         namesPanel.Children.Add(viaNote);
 
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = "Paket für " + row.Name, FontFamily = (FontFamily)win.Resources["Display"], FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(new TextBlock { Text = Lang.T("OptiScaler F5 für {0}", "OptiScaler F5 for {0}", row.Name), FontFamily = (FontFamily)win.Resources["Display"], FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         string antiCheat = Core.AntiCheat(row.Dir);
         var amber = GameRow.Amber;
         if (antiCheat != null)
             panel.Children.Add(new TextBlock
             {
-                Text = "Anti-Cheat gefunden (" + antiCheat + "): Online kann das zu Sperren führen. Nur offline nutzen.",
+                Text = Lang.T("Anti-Cheat gefunden ({0}): Online kann das zu Sperren führen. Nur offline nutzen.", "Anti-cheat found ({0}): online this can lead to bans. Use offline only.", antiCheat),
                 Foreground = amber, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
             });
         if (row.Apis != null && row.Apis.Count == 0)
             panel.Children.Add(new TextBlock
             {
-                Text = "Keine Grafik-API gefunden. Ist das der Ordner mit der Spiel-EXE?",
+                Text = Lang.T("Keine Grafik-API gefunden. Ist das der Ordner mit der Spiel-EXE?", "No graphics API found. Is this the folder with the game EXE?"),
                 Foreground = amber, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
             });
         panel.Children.Add(f5);
         if (hasF5)
         {
             // Blau der Palette statt Windows-Linkblau: das hätte auf dem dunklen Grund unter 4,5:1
-            var guide = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("Anleitung zur Modell-Datei (INSTALL-DLSSNR.md)")) { Foreground = GameRow.White, FocusVisualStyle = (Style)win.Resources["Ring"] }; // unterstrichen; Blau ist XeSS vorbehalten
+            var guide = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(Lang.T("Anleitung zur Modell-Datei (INSTALL-DLSSNR.md)", "Guide to the model file (INSTALL-DLSSNR.md)"))) { Foreground = GameRow.White, FocusVisualStyle = (Style)win.Resources["Ring"] }; // unterstrichen; Blau ist XeSS vorbehalten
             guide.Click += (s, e) => Process.Start(Core.DlssnrGuide);
             var guideText = new TextBlock { Margin = new Thickness(0, 0, 0, 8) };
             guideText.Inlines.Add(guide);
@@ -620,8 +620,8 @@ partial class MainView
         }
         var otherNote = new TextBlock
         {
-            Text = "Die vorhandenen Dateien von " + row.Foreign + " (nicht von dieser App) kommen in die Sicherung (Ordner altbestand), die INI wird nicht übernommen."
-                + (row.Foreign == Legacy.Name ? " Der Eintrag von " + Legacy.Name + " unter Windows-Apps zeigt danach ins Leere." : ""),
+            Text = Lang.T("Die vorhandenen Dateien der fremden Installation (nicht von dieser App) kommen in die Sicherung (Ordner altbestand), die INI wird nicht übernommen.", "The existing files of the third-party installation (not from this app) go into the backup (folder altbestand); the INI is not carried over.")
+                + (row.Foreign == Legacy.Name ? Lang.T(" Ihr Eintrag unter Windows-Apps zeigt danach ins Leere.", " Its entry under Windows apps will point to nothing afterwards.") : ""),
             Foreground = amber, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
             Visibility = row.Foreign != null ? Visibility.Visible : Visibility.Collapsed
         };
@@ -630,8 +630,8 @@ partial class MainView
         panel.Children.Add(reshadePanel);
         panel.Children.Add(namesPanel);
         var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 760 };
-        var dlg = Dialog(row.Installed == null ? "Installieren" : "Installation ändern (Paket, API, ReShade)", scroll, 600);
-        PinButtons(dlg, "Installieren");
+        var dlg = Dialog(row.Installed == null ? Lang.T("Installieren", "Install") : Lang.T("Installation ändern (API, ReShade)", "Change installation (API, ReShade)"), scroll, 600);
+        PinButtons(dlg, Lang.T("Installieren", "Install"));
 
         string api0 = row.Source == Core.F5 ? Core.ManifestApi(row.Dir) : row.MainApi ?? "DX12";
         // unbekannte API in der Dateiliste: erster Knopf statt Absturz
@@ -657,20 +657,20 @@ partial class MainView
             // Eigene Namen bleiben; nur ein Vorschlag der anderen API (d3d11/d3d12) wird ersetzt.
             if (!rsEdited || (!rsChoices.Contains(rsName.Text) && Core.ReShadeNames("DX11").Concat(Core.ReShadeNames("DX12")).Contains(rsName.Text))) rsName.Text = rsChoices[0];
             fillChips(rsChips, rsName, rsChoices);
-            rsHint.Text = "Vorschlag: " + rsChoices[0] + ". Bei Problemen " + rsChoices[1] + ". Eigener Name möglich.";
+            rsHint.Text = Lang.T("Vorschlag: {0}. Bei Problemen {1}. Eigener Name möglich.", "Suggestion: {0}. If there are problems, use {1}. You can also enter your own name.", rsChoices[0], rsChoices[1]);
 
             string suggestion = Core.SuggestProxy(row.Dir, Core.F5, a, m, m == "separate" ? rsName.Text : null, goes);
             if (!optiEdited) optiName.Text = suggestion;
             fillChips(optiChips, optiName, Core.ProxyNames);
-            string why = a == "Vulkan" ? "Vulkan-Spiele laden kein dxgi.dll."
-                : m == "separate" ? "dxgi.dll bleibt für ReShade frei."
-                : "Lädt in DirectX 11 und 12 am zuverlässigsten.";
-            if (m != "separate" && a != "Vulkan" && suggestion != "dxgi.dll") why = "dxgi.dll ist von einer anderen Mod belegt.";
+            string why = a == "Vulkan" ? Lang.T("Vulkan-Spiele laden kein dxgi.dll.", "Vulkan games do not load dxgi.dll.")
+                : m == "separate" ? Lang.T("dxgi.dll bleibt für ReShade frei.", "dxgi.dll stays free for ReShade.")
+                : Lang.T("Lädt in DirectX 11 und 12 am zuverlässigsten.", "Loads most reliably in DirectX 11 and 12.");
+            if (m != "separate" && a != "Vulkan" && suggestion != "dxgi.dll") why = Lang.T("dxgi.dll ist von einer anderen Mod belegt.", "dxgi.dll is used by another mod.");
             // " oder | im Namen: Path.Combine würfe, die Prüfung beim Speichern meldet es
             string target = (optiName.Text ?? "").IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0 ? null : System.IO.Path.Combine(row.Dir, optiName.Text ?? "");
             bool foreign = target != null && !Core.IsFree(row.Dir, optiName.Text, goes);
-            optiHint.Text = "Vorschlag: " + suggestion + ". " + why + " Eigener Name möglich."
-                + (foreign ? " Achtung: " + optiName.Text + " gehört einer anderen Mod und kommt in die Sicherung." : "");
+            optiHint.Text = Lang.T("Vorschlag: {0}. {1} Eigener Name möglich.", "Suggestion: {0}. {1} You can also enter your own name.", suggestion, why)
+                + (foreign ? Lang.T(" Achtung: {0} gehört einer anderen Mod und kommt in die Sicherung.", " Warning: {0} belongs to another mod and goes into the backup.", optiName.Text) : "");
             syncing = false;
         };
         foreach (var rb in new[] { rsNone, rsVia, rsSep }.Concat(apiButtons)) rb.Checked += (s, e) => sync();
@@ -684,14 +684,14 @@ partial class MainView
             if (dlg.DialogResult != true) return;
             string o = (optiName.Text ?? "").Trim(), r = (rsName.Text ?? "").Trim();
             Func<string, bool> valid = n => n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && n.Length > 4 && n.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0;
-            string error = !hasF5 ? "Das Paket ist gerade nicht verfügbar."
-                : !valid(o) ? "Der Name für OptiScaler muss auf .dll enden und darf keine Sonderzeichen wie \\ oder : enthalten."
-                : mode() == "separate" && !valid(r) ? "Der Name für ReShade muss auf .dll enden und darf keine Sonderzeichen wie \\ oder : enthalten."
-                : mode() == "separate" && string.Equals(o, r, StringComparison.OrdinalIgnoreCase) ? "OptiScaler und ReShade brauchen verschiedene DLL-Namen."
-                : mode() == "via" && string.Equals(o, "ReShade64.dll", StringComparison.OrdinalIgnoreCase) ? "ReShade64.dll ist für ReShade reserviert."
+            string error = !hasF5 ? Lang.T("Das Paket ist gerade nicht verfügbar.", "The package is not available right now.")
+                : !valid(o) ? Lang.T("Der Name für OptiScaler muss auf .dll enden und darf keine Sonderzeichen wie \\ oder : enthalten.", "The name for OptiScaler must end in .dll and must not contain special characters such as \\ or :.")
+                : mode() == "separate" && !valid(r) ? Lang.T("Der Name für ReShade muss auf .dll enden und darf keine Sonderzeichen wie \\ oder : enthalten.", "The name for ReShade must end in .dll and must not contain special characters such as \\ or :.")
+                : mode() == "separate" && string.Equals(o, r, StringComparison.OrdinalIgnoreCase) ? Lang.T("OptiScaler und ReShade brauchen verschiedene DLL-Namen.", "OptiScaler and ReShade need different DLL names.")
+                : mode() == "via" && string.Equals(o, "ReShade64.dll", StringComparison.OrdinalIgnoreCase) ? Lang.T("ReShade64.dll ist für ReShade reserviert.", "ReShade64.dll is reserved for ReShade.")
                 : null;
             if (error == null) return;
-            MessageBox.Show(dlg, error, "DLL-Name prüfen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(dlg, error, Lang.T("DLL-Name prüfen", "Check DLL name"), MessageBoxButton.OK, MessageBoxImage.Warning);
             e.Cancel = true;
         };
 
@@ -711,7 +711,7 @@ partial class MainView
     {
         if (busy) return; // eine laufende Aktion schreibt gerade; SetBusy(false) unten würde sie freigeben
         var found = new List<KeyValuePair<GameRow, List<DllBackup>>>();
-        SetBusy(true, "Sucht Sicherungen");
+        SetBusy(true, Lang.T("Sucht Sicherungen", "Looking for backups"));
         try
         {
             foreach (var row in list)
@@ -757,19 +757,19 @@ partial class MainView
             panel.Children.Clear();
             panel.Children.Add(note);
             if (found.Count == 0)
-                panel.Children.Add(new TextBlock { Text = "Keine Sicherungen. Sie entstehen, wenn DLSS-Dateien aktualisiert werden.", Foreground = muted, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(new TextBlock { Text = Lang.T("Keine Sicherungen. Sie entstehen, wenn DLSS-Dateien aktualisiert werden.", "No backups. They are created when DLSS files are updated."), Foreground = muted, TextWrapping = TextWrapping.Wrap });
             foreach (var kv in found)
             {
                 GameRow row = kv.Key;
                 var box = new StackPanel();
                 var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-                var all = new Button { Content = "Alle zurückholen", Style = quiet, Padding = new Thickness(12, 5, 12, 5), FontSize = 12 };
-                AutomationProperties.SetName(all, "Alle zurückholen: " + row.Name);
+                var all = new Button { Content = Lang.T("Alle zurückholen", "Restore all"), Style = quiet, Padding = new Thickness(12, 5, 12, 5), FontSize = 12 };
+                AutomationProperties.SetName(all, Lang.T("Alle zurückholen: {0}", "Restore all: {0}", row.Name));
                 all.Click += async (s, e) => await act(row, () =>
                 {
                     DllResult r = Core.DllRestore(row.Dir);
                     if (r.Errors.Count > 0) throw new Exception(string.Join("\n", r.Errors.Select(DllLine)));
-                    return row.Name + ": " + r.Restored + (r.Restored == 1 ? " Datei" : " Dateien") + " zurückgeholt.";
+                    return Lang.T("{0}: {1} {2} zurückgeholt.", "{0}: {1} {2} restored.", row.Name, r.Restored, r.Restored == 1 ? Lang.T("Datei", "file") : Lang.T("Dateien", "files"));
                 });
                 DockPanel.SetDock(all, Dock.Right);
                 head.Children.Add(all);
@@ -778,13 +778,13 @@ partial class MainView
                 foreach (DllBackup b in kv.Value)
                 {
                     var line = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-                    var one = new Button { Content = "Zurückholen", Style = quiet, Padding = new Thickness(12, 4, 12, 4), FontSize = 12 };
-                    AutomationProperties.SetName(one, "Zurückholen: " + b.Name + " (" + row.Name + ")");
+                    var one = new Button { Content = Lang.T("Zurückholen", "Restore"), Style = quiet, Padding = new Thickness(12, 4, 12, 4), FontSize = 12 };
+                    AutomationProperties.SetName(one, Lang.T("Zurückholen: {0} ({1})", "Restore: {0} ({1})", b.Name, row.Name));
                     DllBackup backup = b;
-                    one.Click += async (s, e) => await act(row, () => { Core.DllRestoreFile(backup.Backup); return row.Name + ": " + backup.Name + " " + ver(backup.Saved) + " zurückgeholt."; });
+                    one.Click += async (s, e) => await act(row, () => { Core.DllRestoreFile(backup.Backup); return Lang.T("{0}: {1} {2} zurückgeholt.", "{0}: {1} {2} restored.", row.Name, backup.Name, ver(backup.Saved)); });
                     DockPanel.SetDock(one, Dock.Right);
                     line.Children.Add(one);
-                    var versions = new TextBlock { Text = "gesichert " + ver(b.Saved) + " · jetzt " + ver(b.Current), Foreground = muted, FontSize = 12, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                    var versions = new TextBlock { Text = Lang.T("gesichert {0} · jetzt {1}", "backed up {0} · now {1}", ver(b.Saved), ver(b.Current)), Foreground = muted, FontSize = 12, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
                     DockPanel.SetDock(versions, Dock.Right);
                     line.Children.Add(versions);
                     line.Children.Add(new TextBlock { Text = b.Name, ToolTip = b.Dll, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -794,8 +794,8 @@ partial class MainView
             }
         };
         fill();
-        var dlg = Dialog("Sicherungen", new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 620);
-        var buttons = PinButtons(dlg, "Schließen");
+        var dlg = Dialog(Lang.T("Sicherungen", "Backups"), new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 620);
+        var buttons = PinButtons(dlg, Lang.T("Schließen", "Close"));
         buttons.Children.RemoveAt(1);
         var ok = (Button)buttons.Children[0];
         ok.Margin = new Thickness(0);
@@ -803,7 +803,7 @@ partial class MainView
         dlg.ShowDialog();
         if (touched.Count == 0) return;
         // als Aktion: der Reiter DLSS-Dateien liest danach neu, auch wenn sich der DLL-Stand der Karte nicht ändert
-        SetBusy(true, "Prüft DLLs");
+        SetBusy(true, Lang.T("Prüft DLLs", "Checking DLLs"));
         try { await ScanDlls(touched, false); }
         finally { SetBusy(false); }
     }
@@ -813,8 +813,8 @@ partial class MainView
     {
         var muted = (Brush)win.Resources["Muted"];
         var box = new TextBox { Text = row.Name, Padding = new Thickness(8, 6, 8, 6), FontSize = 14, Style = (Style)win.Resources["Field"] };
-        AutomationProperties.SetName(box, "Suchbegriff");
-        var search = new Button { Content = "Suchen", Style = (Style)win.Resources["Quiet"], Margin = new Thickness(8, 0, 0, 0) };
+        AutomationProperties.SetName(box, Lang.T("Suchbegriff", "Search term"));
+        var search = new Button { Content = Lang.T("Suchen", "Search"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(8, 0, 0, 0) };
         DockPanel.SetDock(search, Dock.Right);
         var line = new DockPanel();
         line.Children.Add(search);
@@ -823,18 +823,18 @@ partial class MainView
         AutomationProperties.SetLiveSetting(info, AutomationLiveSetting.Polite);
         var list = new StackPanel();
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = "Bild und Name aus dem Steam-Store. Ein eigener Name bleibt.", Foreground = muted, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = Lang.T("Bild und Name aus dem Steam-Store. Ein eigener Name bleibt.", "Cover image and name from the Steam store. A custom name is kept."), Foreground = muted, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(line);
         panel.Children.Add(info);
         panel.Children.Add(list);
-        var dlg = Dialog("Bild ändern", new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 520);
+        var dlg = Dialog(Lang.T("Bild ändern", "Change cover image"), new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 520);
         dlg.SizeToContent = SizeToContent.Manual;
         dlg.Height = Math.Min(560 * textScale, SystemParameters.WorkArea.Height); // die Trefferliste soll das Fenster nicht springen lassen
-        var buttons = PinButtons(dlg, "Übernehmen");
+        var buttons = PinButtons(dlg, Lang.T("Übernehmen", "Apply"));
         var ok = (Button)buttons.Children[0];
         ok.IsEnabled = false;
         bool file = false;
-        var pick = new Button { Content = "Bilddatei wählen …", Style = (Style)win.Resources["Quiet"], Margin = new Thickness(0, 0, 8, 0) };
+        var pick = new Button { Content = Lang.T("Bilddatei wählen …", "Choose image file …"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(0, 0, 8, 0) };
         pick.Click += (s, e) => { file = true; dlg.DialogResult = true; };
         buttons.Children.Insert(0, pick);
         StoreHit chosen = null;
@@ -847,12 +847,12 @@ partial class MainView
             list.Children.Clear();
             chosen = null;
             ok.IsEnabled = false;
-            info.Text = "Sucht im Steam-Store …";
+            info.Text = Lang.T("Sucht im Steam-Store …", "Searching the Steam store …");
             List<StoreHit> hits;
             try { hits = await Task.Run(() => Core.StoreSearch(term)); }
-            catch (Exception ex) { if (mine == run) info.Text = "Steam-Store nicht erreichbar: " + ex.Message; return; }
+            catch (Exception ex) { if (mine == run) info.Text = Lang.T("Steam-Store nicht erreichbar: {0}", "Steam store not reachable: {0}", ex.Message); return; }
             if (mine != run) return; // eine neuere Suche läuft
-            info.Text = hits.Count == 0 ? "Keine Treffer." : hits.Count == 1 ? "1 Treffer" : hits.Count + " Treffer";
+            info.Text = hits.Count == 0 ? Lang.T("Keine Treffer.", "No results.") : hits.Count == 1 ? Lang.T("1 Treffer", "1 result") : hits.Count + Lang.T(" Treffer", " results");
             foreach (StoreHit h in hits)
             {
                 var text = new StackPanel();
@@ -883,12 +883,12 @@ partial class MainView
         {
             Text = row.Name, Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(8, 6, 8, 6), FontSize = 14, Style = (Style)win.Resources["Field"]
         };
-        AutomationProperties.SetName(box, "Name des Spiels");
+        AutomationProperties.SetName(box, Lang.T("Name des Spiels", "Game name"));
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = "Leer lassen für den Standardnamen.", Foreground = (Brush)win.Resources["Muted"] });
+        panel.Children.Add(new TextBlock { Text = Lang.T("Leer lassen für den Standardnamen.", "Leave empty for the default name."), Foreground = (Brush)win.Resources["Muted"] });
         panel.Children.Add(box);
-        var dlg = Dialog("Name ändern", panel, 420);
-        panel.Children.Add(Buttons(dlg, "Speichern"));
+        var dlg = Dialog(Lang.T("Name ändern", "Change name"), panel, 420);
+        panel.Children.Add(Buttons(dlg, Lang.T("Speichern", "Save")));
         dlg.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
         return dlg.ShowDialog() == true ? box.Text.Trim() : null;
     }
@@ -906,16 +906,16 @@ partial class MainView
             var wrap = new WrapPanel();
             foreach (uint? v in new uint?[] { null }.Concat(Core.NvOffered[kind].Select(x => (uint?)x)))
             {
-                string text = v == null ? "Standard" : Core.NvPresetName(kind, v.Value);
+                string text = v == null ? Lang.T("Standard", "Default") : Core.NvPresetName(kind, v.Value);
                 var b = new RadioButton { GroupName = group + kind, Style = (Style)win.Resources["Choice"], Content = text, Margin = new Thickness(0, 0, 8, 8), IsChecked = v == current };
-                if (v == null) b.ToolTip = "Keine eigene Einstellung: es gilt, was der Treiber sonst nimmt.";
+                if (v == null) b.ToolTip = Lang.T("Keine eigene Einstellung: es gilt, was der Treiber sonst nimmt.", "No custom setting: whatever the driver would use otherwise applies.");
                 AutomationProperties.SetName(b, label + ": " + text);
                 uint? value = v;
                 b.Checked += (s, e) => choice[kind] = value;
                 wrap.Children.Add(b);
             }
             panel.Children.Add(wrap);
-            panel.Children.Add(new TextBlock { Text = "Im Treiber: " + (p.Set ? Core.NvPresetName(kind, p.Value) : "nicht gesetzt"), Foreground = (Brush)win.Resources["Muted"] });
+            panel.Children.Add(new TextBlock { Text = Lang.T("Im Treiber: ", "In the driver: ") + (p.Set ? Core.NvPresetName(kind, p.Value) : Lang.T("nicht gesetzt", "not set")), Foreground = (Brush)win.Resources["Muted"] });
         }
         return panel;
     }
@@ -923,7 +923,7 @@ partial class MainView
     // Schreibt die Änderungen ins Treiberprofil (exe == null: global); null heißt zurücksetzen. false bei nichts geändert oder Fehler.
     async Task<bool> NvApply(string exe, Dictionary<string, uint?> changes)
     {
-        if (changes.Count == 0) { Status("Nichts geändert."); return false; }
+        if (changes.Count == 0) { Status(Lang.T("Nichts geändert.", "Nothing changed.")); return false; }
         try
         {
             await Task.Run(() => Core.NvSave(exe, changes));
@@ -932,7 +932,7 @@ partial class MainView
         catch (Exception ex)
         {
             Core.Log("DLSS-Preset: " + ex);
-            Status(ex.Message + " Fehlen Rechte zum Schreiben ins Treiberprofil?", true);
+            Status(ex.Message + Lang.T(" Fehlen Rechte zum Schreiben ins Treiberprofil?", " Are permissions to write to the driver profile missing?"), true);
             return false;
         }
     }
@@ -941,7 +941,7 @@ partial class MainView
     async Task EditNvPreset(GameRow row, StackPanel host)
     {
         // Platzhalter, solange der Treiber gelesen wird: sonst steht eine leere Glaskarte da
-        host.Children.Add(new TextBlock { Text = "Treiber wird gelesen …", Foreground = GameRow.Muted });
+        host.Children.Add(new TextBlock { Text = Lang.T("Treiber wird gelesen …", "Reading the driver …"), Foreground = GameRow.Muted });
         string exe;
         if (!state.exes.TryGetValue(row.Dir, out exe) || !File.Exists(exe)) exe = await Task.Run(() => Core.GuessExe(row.Dir));
         List<NvPreset> now;
@@ -949,7 +949,7 @@ partial class MainView
         catch (Exception ex)
         {
             host.Children.Clear();
-            host.Children.Add(new TextBlock { Text = "Treiber nicht lesbar: " + ex.Message, Foreground = GameRow.Red, TextWrapping = TextWrapping.Wrap });
+            host.Children.Add(new TextBlock { Text = Lang.T("Treiber nicht lesbar: {0}", "Cannot read the driver: {0}", ex.Message), Foreground = GameRow.Red, TextWrapping = TextWrapping.Wrap });
             Status(ex.Message, true);
             return;
         }
@@ -959,10 +959,10 @@ partial class MainView
         host.Children.Clear();
         var muted = (Brush)win.Resources["Muted"];
         var panel = host;
-        panel.Children.Add(new TextBlock { Text = "Spiel-exe", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
-        var exeText = new TextBlock { Text = exe ?? "Keine exe gefunden. Bitte wählen.", ToolTip = exe, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        var change = new Button { Content = "Ändern …", Style = (Style)win.Resources["Quiet"], Margin = new Thickness(8, 0, 0, 0) };
-        AutomationProperties.SetName(change, "exe ändern");
+        panel.Children.Add(new TextBlock { Text = Lang.T("Spiel-exe", "Game exe"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        var exeText = new TextBlock { Text = exe ?? Lang.T("Keine exe gefunden. Bitte wählen.", "No exe found. Please choose one."), ToolTip = exe, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var change = new Button { Content = Lang.T("Ändern …", "Change …"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(8, 0, 0, 0) };
+        AutomationProperties.SetName(change, Lang.T("exe ändern", "Change exe"));
         DockPanel.SetDock(change, Dock.Right);
         var line = new DockPanel();
         line.Children.Add(change);
@@ -983,13 +983,15 @@ partial class MainView
         show(now);
         panel.Children.Add(new TextBlock
         {
-            Text = "Gilt im NVIDIA-Treiber für dieses Spiel ab dem nächsten Start und geht dem globalen Preset vor, auch ohne OptiScaler. "
+            Text = Lang.T("Gilt im NVIDIA-Treiber für dieses Spiel ab dem nächsten Start und geht dem globalen Preset vor, auch ohne OptiScaler. "
                 + "Das Preset im Reiter OptiScaler wirkt dagegen nur mit OptiScaler. Eine Einstellung in der NVIDIA App kann diese überschreiben.",
+                "Applies in the NVIDIA driver for this game from the next start and takes precedence over the global preset, even without OptiScaler. "
+                + "The preset in the OptiScaler tab, in contrast, only works with OptiScaler. A setting in the NVIDIA app can override this."),
             Foreground = muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0)
         });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
-        var ok = new Button { Content = "Speichern", Style = (Style)win.Resources["Primary"], Margin = new Thickness(0, 0, 8, 0) };
-        var reset = new Button { Content = "Zurücksetzen", Style = (Style)win.Resources["Quiet"], Margin = new Thickness(0, 0, 8, 0), ToolTip = "Entfernt die eigene Einstellung dieses Spiels im Treiber." };
+        var ok = new Button { Content = Lang.T("Speichern", "Save"), Style = (Style)win.Resources["Primary"], Margin = new Thickness(0, 0, 8, 0) };
+        var reset = new Button { Content = Lang.T("Zurücksetzen", "Reset"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(0, 0, 8, 0), ToolTip = Lang.T("Entfernt die eigene Einstellung dieses Spiels im Treiber.", "Removes this game's custom setting in the driver.") };
         buttons.Children.Add(ok);
         buttons.Children.Add(reset);
         panel.Children.Add(buttons);
@@ -1003,7 +1005,7 @@ partial class MainView
             var changes = all ? Core.NvKinds.ToDictionary(k => k, k => (uint?)null)
                 : Core.NvKinds.Where(k => choice[k] != initial[k]).ToDictionary(k => k, k => choice[k]);
             bool done = await NvApply(exe, changes);
-            if (done) Status(row.Name + ": DLSS-Preset im Treiber " + (all ? "zurückgesetzt." : "gespeichert. Gilt beim nächsten Spielstart."));
+            if (done) Status(row.Name + ": " + (all ? Lang.T("DLSS-Preset im Treiber zurückgesetzt.", "DLSS preset in the driver reset.") : Lang.T("DLSS-Preset im Treiber gespeichert. Gilt beim nächsten Spielstart.", "DLSS preset in the driver saved. Applies the next time you start the game.")));
             return done;
         };
         // die Seite bleibt offen: danach den Treiber neu lesen, damit „Im Treiber“ den neuen Stand zeigt
@@ -1033,13 +1035,13 @@ partial class MainView
         reset.Click += async (s, e) => await run(true);
         change.Click += async (s, e) =>
         {
-            var pick = new OpenFileDialog { Filter = "Spiel-EXE (*.exe)|*.exe", Title = "exe von " + row.Name, InitialDirectory = exe != null ? System.IO.Path.GetDirectoryName(exe) : row.Dir };
+            var pick = new OpenFileDialog { Filter = Lang.T("Spiel-EXE (*.exe)|*.exe", "Game EXE (*.exe)|*.exe"), Title = Lang.T("exe von {0}", "exe of {0}", row.Name), InitialDirectory = exe != null ? System.IO.Path.GetDirectoryName(exe) : row.Dir };
             if (pick.ShowDialog(win) != true) return;
             string picked = pick.FileName;
             ok.IsEnabled = reset.IsEnabled = false; // erst speichern, wenn die Werte der neuen exe stehen
             List<NvPreset> fresh;
             try { fresh = await Task.Run(() => Core.NvRead(picked)); }
-            catch (Exception ex) { exeText.Text = "Treiber nicht lesbar: " + ex.Message; exe = null; return; }
+            catch (Exception ex) { exeText.Text = Lang.T("Treiber nicht lesbar: {0}", "Cannot read the driver: {0}", ex.Message); exe = null; return; }
             exe = picked;
             exeText.Text = exe;
             exeText.ToolTip = exe;

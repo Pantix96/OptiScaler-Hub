@@ -40,9 +40,9 @@ static partial class Core
 
     public static string NvPresetName(string kind, uint value)
     {
-        if (value == 0) return "Aus";
-        if (value == 0xFFFFFF) return kind == "FG" ? "Neuestes" : "Empfohlen";
-        if (value == 0xFFFFFE) return "Empfohlen";
+        if (value == 0) return Lang.T("Aus", "Off");
+        if (value == 0xFFFFFF) return kind == "FG" ? Lang.T("Neuestes", "Latest") : Lang.T("Empfohlen", "Recommended");
+        if (value == 0xFFFFFE) return Lang.T("Empfohlen", "Recommended");
         if (value >= 1 && value <= 26) return "Preset " + (char)('A' + value - 1);
         return "0x" + value.ToString("X");
     }
@@ -69,16 +69,17 @@ static partial class Core
     static T NvFn<T>(uint id) where T : class
     {
         IntPtr p = NvQuery(id);
-        if (p == IntPtr.Zero) throw new Exception("NVIDIA-Treiber: Funktion 0x" + id.ToString("X8") + " fehlt. Treiber zu alt?");
+        if (p == IntPtr.Zero) throw new Exception(Lang.T("NVIDIA-Treiber: Funktion 0x{0} fehlt. Treiber zu alt?", "NVIDIA driver: function 0x{0} is missing. Driver too old?", id.ToString("X8")));
         return (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
     }
 
     static void Nv(int status, string what)
     {
         if (status == 0) return;
-        string why = status == -6 ? "keine NVIDIA-Karte gefunden" : status == -9 || status == -161 ? "Treiber passt nicht zu dieser App"
-            : status == -137 ? "fehlende Rechte" : "Code " + status;
-        throw new Exception("NVIDIA-Treiber: " + what + " fehlgeschlagen (" + why + ").");
+        string why = status == -6 ? Lang.T("keine NVIDIA-Karte gefunden", "no NVIDIA graphics card found")
+            : status == -9 || status == -161 ? Lang.T("Treiber passt nicht zu dieser App", "driver does not match this app")
+            : status == -137 ? Lang.T("fehlende Rechte", "missing permissions") : Lang.T("Code {0}", "code {0}", status);
+        throw new Exception(Lang.T("NVIDIA-Treiber: {0} fehlgeschlagen ({1}).", "NVIDIA driver: {0} failed ({1}).", what, why));
     }
 
     static bool? nvAvailable;
@@ -104,15 +105,15 @@ static partial class Core
     // Eine DRS-Sitzung je Vorgang; work bekommt Sitzung und Basisprofil. Sitzung und NVAPI werden immer freigegeben.
     static T NvRun<T>(Func<IntPtr, IntPtr, T> work)
     {
-        try { Nv(NvFn<NvCall>(0x0150E828)(), "Start"); }
-        catch (DllNotFoundException) { throw new Exception("nvapi64.dll fehlt: kein NVIDIA-Treiber installiert."); }
+        try { Nv(NvFn<NvCall>(0x0150E828)(), Lang.T("Start", "start")); }
+        catch (DllNotFoundException) { throw new Exception(Lang.T("nvapi64.dll fehlt: kein NVIDIA-Treiber installiert.", "nvapi64.dll is missing: no NVIDIA driver installed.")); }
         IntPtr s = IntPtr.Zero;
         try
         {
-            Nv(NvFn<NvOpen>(0x0694D52E)(out s), "Sitzung öffnen");
-            Nv(NvFn<NvSession>(0x375DBD6B)(s), "Profile laden");
+            Nv(NvFn<NvOpen>(0x0694D52E)(out s), Lang.T("Sitzung öffnen", "open session"));
+            Nv(NvFn<NvSession>(0x375DBD6B)(s), Lang.T("Profile laden", "load profiles"));
             IntPtr baseProfile;
-            Nv(NvFn<NvProfileOut>(0xDA8466A0)(s, out baseProfile), "Basisprofil öffnen");
+            Nv(NvFn<NvProfileOut>(0xDA8466A0)(s, out baseProfile), Lang.T("Basisprofil öffnen", "open base profile"));
             return work(s, baseProfile);
         }
         finally
@@ -148,7 +149,7 @@ static partial class Core
             IntPtr profile;
             int st = NvFn<NvFindApp>(0xEEE566B2)(s, name, out profile, app);
             if (st == -166 || st == -163) return IntPtr.Zero;
-            Nv(st, "Profil der exe suchen");
+            Nv(st, Lang.T("Profil der exe suchen", "find profile of the exe"));
             return profile;
         }
         finally { Marshal.FreeHGlobal(name); Marshal.FreeHGlobal(app); }
@@ -169,12 +170,12 @@ static partial class Core
             {
                 NvText(data, 4, name);
                 Marshal.WriteInt32(data, 4100, 1); // gpuSupport: GeForce
-                Nv(NvFn<NvCreate>(0xCC176068)(s, data, out profile), "Profil anlegen");
+                Nv(NvFn<NvCreate>(0xCC176068)(s, data, out profile), Lang.T("Profil anlegen", "create profile"));
             }
-            else Nv(st, "Profil suchen");
+            else Nv(st, Lang.T("Profil suchen", "find profile"));
             NvText(app, 8, Path.GetFileName(exe)); // der Treiber ordnet über den Dateinamen zu
             NvText(app, 4104, title);
-            Nv(NvFn<NvOnProfile>(0x4347A9DE)(s, profile, app), "exe ins Profil eintragen");
+            Nv(NvFn<NvOnProfile>(0x4347A9DE)(s, profile, app), Lang.T("exe ins Profil eintragen", "add exe to profile"));
             return profile;
         }
         finally { Marshal.FreeHGlobal(text); Marshal.FreeHGlobal(data); Marshal.FreeHGlobal(app); }
@@ -194,7 +195,7 @@ static partial class Core
             int st = f != IntPtr.Zero ? ((NvSet2)Marshal.GetDelegateForFunctionPointer(f, typeof(NvSet2)))(s, profile, buf, 0, 0)
                 : NvFn<NvOnProfile>(0x577DD202)(s, profile, buf);
             if (st == -160 && optional) { Log("NVIDIA-Treiber: Einstellung 0x" + id.ToString("X8") + " nicht schreibbar (-160), ausgelassen."); return; }
-            Nv(st, "Wert setzen");
+            Nv(st, Lang.T("Wert setzen", "set value"));
         }
         finally { Marshal.FreeHGlobal(buf); }
     }
@@ -212,7 +213,7 @@ static partial class Core
                 : NvFn<NvGet>(0x73BF8338)(s, profile, id, buf);
             // settingLocation (4108) != 0: vom Basisprofil geerbt, keine eigene Einstellung dieses Profils
             if (st == 0 && Marshal.ReadInt32(buf, 4108) == 0) return (uint)Marshal.ReadInt32(buf, NvValueAt);
-            if (st != 0 && st != -165 && st != -160) Nv(st, "Preset lesen");
+            if (st != 0 && st != -165 && st != -160) Nv(st, Lang.T("Preset lesen", "read preset"));
             return null;
         }
         finally { Marshal.FreeHGlobal(buf); }
@@ -259,12 +260,12 @@ static partial class Core
                 foreach (uint id in new[] { NvIds[kv.Key][1], NvIds[kv.Key][0] })
                 {
                     int st = NvFn<NvDelete>(0xE4A26362)(s, profile, id);
-                    if (st != -165 && st != -160) Nv(st, "Zurücksetzen");
+                    if (st != -165 && st != -160) Nv(st, Lang.T("Zurücksetzen", "reset"));
                 }
             }
             // Solange ein Preset gesetzt ist: Benutzerdefiniert. Ohne Preset bleibt der Schalter stehen, er bewirkt dann nichts.
             if (NvKinds.Any(k => NvOwn(s, profile, NvIds[k][1]) != null)) NvSetDword(s, profile, NvPresetProfile, 2, true);
-            Nv(NvFn<NvSession>(0xFCBC7E14)(s), "Speichern");
+            Nv(NvFn<NvSession>(0xFCBC7E14)(s), Lang.T("Speichern", "save"));
             return 0;
         });
     }
