@@ -103,7 +103,7 @@ $enabler = $env:OSHUB_TEST_ENABLER   # optional: Pfad zu einer echten version.dl
 if ($enabler -and (Test-Path -LiteralPath $enabler)) {
   Copy-Item -LiteralPath $enabler "$g5\version.dll"; [IO.File]::WriteAllText("$g5\dlss-enabler.ini", 'x')
   $u = Run '--uninstall', $g5; Check ($code -eq 0 -and $u -match '^Fremde Installation entfernt' -and -not (Test-Path "$g5\version.dll") -and -not (Test-Path "$g5\dlss-enabler.ini")) "DLSS Enabler entfernt: $u"
-} else { 'übersprungen: DLSS Enabler (keine Vorlage auf diesem PC)' }
+} else { 'übersprungen: DLSS Enabler (OSHUB_TEST_ENABLER nicht gesetzt)' }
 
 '--- 4d: F5 über ein von Hand installiertes OptiScaler: Altes nach altbestand\, getauschte DLL in OptiScaler\ bleibt'
 Copy-Item "$g1\winmm.dll" "$g5\dxgi.dll"; New-Item -ItemType Directory "$g5\OptiScaler" -Force | Out-Null

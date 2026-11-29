@@ -217,7 +217,8 @@ dialog (`OSHUB_LANG=en` selects English, otherwise German). The test scripts sta
 
 - `tests\regress.ps1`: command-line regression with real packages in throwaway folders (install,
   update, third-party installations, DLL updates, restore, game search). By its own estimate a run
-  needs about 8 of the 60 GitHub API requests allowed per hour without sign-in.
+  needs about 8 of the 60 GitHub API requests allowed per hour without sign-in. The DLSS Enabler
+  case runs only if `OSHUB_TEST_ENABLER` points to a real `version.dll` of DLSS Enabler.
 - `tests\shots.ps1`: UI smoke test through UI Automation; reads the real game list without changing
   it and saves screenshots to `tests\out`.
 - `tests\dllshots.ps1`: UI test of the DLL update dialogs with temporary games, screenshots to
