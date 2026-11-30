@@ -29,9 +29,11 @@ installs them. All rights to the package belong to its authors, see [Sources](#s
 1. Download `OptiScaler-Hub.exe` from the [Releases](../../releases).
 2. Put the exe in any folder and start it. There is no setup: the app runs from any folder, does
    not copy itself, and creates no Start menu entry and no entry under "Apps".
-3. Choose your language. On every start the app looks for installed games with DLSS, FSR or XeSS
-   in Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox and your own library folders and
-   adds new ones to the list. Games you removed from the list stay out. "Find games" in Settings
+3. Choose your language. On every start the app looks for installed games in Steam, Epic, GOG,
+   Ubisoft Connect, EA app, Battle.net, Xbox and your own library folders and adds new ones to the
+   list. F5 also works in games without their own upscaler, so by default the search adds those
+   too; switch off "Also games without DLSS, FSR or XeSS" in Settings to get only games that ship
+   DLSS, FSR or XeSS. Games you removed from the list stay out. "Find games" in Settings
    runs the same search by hand. To add a single game, use "Add game" (the plus icon at the top)
    and select its EXE.
 4. On a game's card, choose "Install". The app suggests the graphics API and the DLL name; you can

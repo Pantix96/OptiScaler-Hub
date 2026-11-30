@@ -905,9 +905,20 @@ static partial class Core
             : null;
     }
 
+    // Steam-Spiele mit VAC: CS2, Dota 2, TF2, Left 4 Dead 2, Garry's Mod, Deadlock
+    static readonly string[] VacAppIds = { "730", "570", "440", "550", "4000", "1422450" };
+
+    // Steam-Programme, die keine Spiele sind und die Suche nicht aufnehmen soll: SteamVR, Steamworks Common Redistributables,
+    // Lossless Scaling, Driver Booster, DeoVR Video Player
+    public static readonly string[] SteamToolAppIds = { "250820", "228980", "993090", "920490", "837380" };
+
     // Anti-Cheat im Spiel-Stammordner oder eine Ebene darunter; null wenn keins gefunden
     public static string AntiCheat(string dir)
     {
+        // VAC liegt nicht als Datei im Spiel: bekannte Steam-Spiele mit VAC an ihrer AppID erkennen
+        SteamGame steam = null;
+        try { steam = FindSteamGame(dir); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (steam != null && VacAppIds.Contains(steam.AppId)) return "Valve Anti-Cheat";
         string root = GameRoot(dir);
         var places = new List<string> { root };
         try { places.AddRange(Directory.GetDirectories(root)); } catch (IOException) { } catch (UnauthorizedAccessException) { }

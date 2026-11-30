@@ -170,8 +170,12 @@ New-Item -ItemType Directory "$lib\MitDll\bin", "$lib\OhneDll" | Out-Null
 [IO.File]::WriteAllText("$lib\MitDll\game.exe", 'MZ'); [IO.File]::WriteAllText("$lib\MitDll\bin\nvngx_dlss.dll", 'x'); [IO.File]::WriteAllText("$lib\OhneDll\game.exe", 'MZ')
 Set-Content "$cache\state.json" ('{"games":[],"notified":"","libraries":["' + ($lib -replace '\\', '\\') + '\\"]}') -Encoding UTF8
 $s = Run '--find-games'
+$mine = @($s -split "`r?`n" | Where-Object { $_ -like "*`t$lib\*" } | Sort-Object)
+Check ($code -eq 0 -and $mine.Count -eq 2 -and $mine[0] -eq "Eigene`tMitDll`t$lib\MitDll" -and $mine[1] -eq "Eigene`tOhneDll`t$lib\OhneDll") "--find-games (Standard: auch ohne Upscaler): $s"
+Set-Content "$cache\state.json" ('{"games":[],"notified":"","allGames":false,"libraries":["' + ($lib -replace '\\', '\\') + '\\"]}') -Encoding UTF8
+$s = Run '--find-games'
 $mine = @($s -split "`r?`n" | Where-Object { $_ -like "*`t$lib\*" })
-Check ($code -eq 0 -and $mine.Count -eq 1 -and $mine[0] -eq "Eigene`tMitDll`t$lib\MitDll") "--find-games: $s"
+Check ($code -eq 0 -and $mine.Count -eq 1 -and $mine[0] -eq "Eigene`tMitDll`t$lib\MitDll") "--find-games (allGames aus): $s"
 
 foreach ($g in $g1, $g2, $g3, $g4, $g5, $lib) { Remove-Item -LiteralPath $g -Recurse -Force -ErrorAction SilentlyContinue }
 'ALLES OK'

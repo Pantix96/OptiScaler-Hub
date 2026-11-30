@@ -568,7 +568,17 @@
             <StackPanel Margin="0,0,20,0">
               <TextBlock Text="Spiele suchen" FontSize="14" FontWeight="SemiBold"/>
               <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Findet installierte Spiele mit DLSS, FSR oder XeSS aus Steam, anderen Launchern und deinen Bibliotheksordnern. Aus der Liste entfernte Spiele bleiben draußen."/>
+                         Text="Findet installierte Spiele aus Steam, anderen Launchern und deinen Bibliotheksordnern. Aus der Liste entfernte Spiele bleiben draußen."/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <DockPanel>
+            <CheckBox x:Name="AllGamesSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Auch Spiele ohne DLSS, FSR oder XeSS"/>
+            <StackPanel Margin="0,0,20,0">
+              <TextBlock Text="Auch Spiele ohne DLSS, FSR oder XeSS" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                         Text="OptiScaler F5 läuft auch in Spielen ohne eigenen Upscaler. Ausgeschaltet nimmt die Suche nur Spiele mit DLSS, FSR oder XeSS auf."/>
             </StackPanel>
           </DockPanel>
         </Border>
@@ -580,7 +590,7 @@
               <StackPanel Margin="0,0,20,0">
                 <TextBlock Text="Bibliotheksordner" FontSize="14" FontWeight="SemiBold"/>
                 <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Text="Ordner, in denen deine Spielordner liegen, etwa D:\Games. Jeder Unterordner mit DLSS, FSR oder XeSS kommt beim Suchen in die Liste."/>
+                           Text="Ordner, in denen deine Spielordner liegen, etwa D:\Games. Ihre Unterordner mit einem Spiel kommen beim Suchen in die Liste."/>
               </StackPanel>
             </DockPanel>
             <!-- MainView.ShowLibraries: eine Zeile je Ordner mit „Entfernen“ -->

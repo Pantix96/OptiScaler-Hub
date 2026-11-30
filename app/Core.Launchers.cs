@@ -184,13 +184,13 @@ static partial class Core
         return list;
     }
 
-    // Eigener Bibliotheksordner: jeder Unterordner, der DLSS, FSR oder XeSS als Datei mitbringt, ist ein Spiel.
+    // Eigener Bibliotheksordner: jeder Unterordner, der DLSS, FSR oder XeSS als Datei mitbringt, ist ein Spiel (all: jeder Unterordner).
     // Kein Laufwerk (Papierkorb und Systemordner wären Spiele) und kein steamapps (eine Bibliothek, kein Spiel).
-    public static List<FoundGame> LibraryGames(string folder)
+    public static List<FoundGame> LibraryGames(string folder, bool all = false)
     {
         folder = NormDir(folder);
         if (folder == null) return new List<FoundGame>();
-        return SubfolderGames(folder, "Eigene").Where(g => !Path.GetFileName(g.Dir).Equals("steamapps", NoCase) && HasUpscaler(g.Dir)).ToList();
+        return SubfolderGames(folder, "Eigene").Where(g => !Path.GetFileName(g.Dir).Equals("steamapps", NoCase) && (all || HasUpscaler(g.Dir))).ToList();
     }
 
     // gleich oder einer liegt im anderen
@@ -239,7 +239,7 @@ static partial class Core
     }
 
     // Alle Quellen außer Steam; wirft nie: Fehler einer Quelle stehen im Log, die übrigen zählen weiter
-    public static List<FoundGame> FindLauncherGames(IEnumerable<string> libraries)
+    public static List<FoundGame> FindLauncherGames(IEnumerable<string> libraries, bool all = false)
     {
         var sources = new List<Tuple<string, Func<List<FoundGame>>>>
         {
@@ -247,7 +247,7 @@ static partial class Core
             Tuple.Create("Ubisoft", (Func<List<FoundGame>>)UbisoftGames), Tuple.Create("EA", (Func<List<FoundGame>>)EaGames),
             Tuple.Create("Battle.net", (Func<List<FoundGame>>)BattleNetGames), Tuple.Create("Xbox", (Func<List<FoundGame>>)XboxGames)
         };
-        foreach (string lib in libraries) { string l = lib; sources.Add(Tuple.Create("Bibliotheksordner " + l, (Func<List<FoundGame>>)(() => LibraryGames(l)))); }
+        foreach (string lib in libraries) { string l = lib; sources.Add(Tuple.Create("Bibliotheksordner " + l, (Func<List<FoundGame>>)(() => LibraryGames(l, all)))); }
         var found = new List<FoundGame>();
         foreach (var s in sources)
         {
@@ -306,6 +306,8 @@ static partial class Core
             var lib = LibraryGames(tmp + "\\");
             check(LibraryGames(Path.GetPathRoot(tmp)).Count == 0, "Laufwerk als Bibliotheksordner");
             check(lib.Count == 1 && lib[0].Dir == a && lib[0].Launcher == "Eigene", "Bibliotheksordner: Spiel ohne DLL aufgenommen oder Spiel mit DLL fehlt");
+            var every = LibraryGames(tmp + "\\", true);
+            check(every.Count > lib.Count && every.Any(g => g.Dir == a) && every.All(g => !Path.GetFileName(g.Dir).Equals("steamapps", NoCase)), "Bibliotheksordner: Spiele ohne DLL fehlen trotz allGames");
             check(IsLauncherDir(tmp, new List<string> { Path.Combine(tmp, @"Launcher\Portal\Binaries\Win64") }) && !IsLauncherDir(a, new List<string> { tmp })
                 && !IsLauncherDir(b, new List<string>()), "Launcher-Programmordner falsch erkannt");
             File.WriteAllText(Path.Combine(b, "Battle.net Launcher.exe"), "x");

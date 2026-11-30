@@ -36,6 +36,7 @@ class State
     public Dictionary<string, string> launcherNames = new Dictionary<string, string>(); // Spielordner -> Name aus dem Launcher, gilt vor dem Ordnernamen
     public Dictionary<string, string> exes = new Dictionary<string, string>(); // Spielordner -> gewählte exe für das DLSS-Preset im Treiber
     public Dictionary<string, string> noUpscaler = new Dictionary<string, string>(); // Steam-Ordner ohne Upscaler -> buildid beim Prüfen: die Suche bei jedem Start prüft sie erst nach einem Spiel-Update wieder
+    public bool allGames = true; // „Spiele suchen“ nimmt auch Spiele ohne DLSS/FSR/XeSS auf (F5 braucht keinen Upscaler im Spiel)
     public string lang; // Sprache der Oberfläche: "de", "en" oder null (noch nicht gewählt, Lang.Saved)
     [ScriptIgnore] public string warning; // Hinweis von LoadState, wird nicht gespeichert
 }
@@ -268,6 +269,21 @@ static partial class Core
         check(SteamGameDir(apps, "Cyberpunk 2077") == apps + @"\common\Cyberpunk 2077" && SteamGameDir(apps, @"..\..\Windows") == null
             && SteamGameDir(apps, @"C:\Windows") == null && SteamGameDir(apps, "..") == null && SteamGameDir(apps, "a/b") == null, "installdir nicht geprüft");
 
+        check(NotTheGame.IsMatch(@"D:\S\Driver Booster for Steam\DpInst\x64\dpinst.exe") && NotTheGame.IsMatch(@"D:\S\Palworld\PalServer-Win64-Shipping-Cmd.exe")
+            && NotTheGame.IsMatch(@"D:\S\SteamVR\bin\win64\vrserver.exe") && NotTheGame.IsMatch(@"D:\S\SteamVR\tools\steamvr_media_player\win64\media_player.exe")
+            && !NotTheGame.IsMatch(@"D:\S\Observer System Redux\Observer.exe") && !NotTheGame.IsMatch(@"D:\S\Cyberpunk 2077\bin\x64\Cyberpunk2077.exe"), "Nicht-Spiel-exe falsch erkannt");
+        string lib = Path.Combine(Path.GetTempPath(), "oshub-selftest-vac-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string cs = Path.Combine(lib, @"steamapps\common\Counter-Strike Global Offensive\game\bin\win64"), other = Path.Combine(lib, @"steamapps\common\Anderes\bin");
+            Directory.CreateDirectory(cs);
+            Directory.CreateDirectory(other);
+            File.WriteAllText(Path.Combine(lib, @"steamapps\appmanifest_730.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"installdir\"\t\t\"Counter-Strike Global Offensive\"\n}\n");
+            File.WriteAllText(Path.Combine(lib, @"steamapps\appmanifest_99.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"99\"\n\t\"installdir\"\t\t\"Anderes\"\n}\n");
+            check(AntiCheat(cs) == "Valve Anti-Cheat" && AntiCheat(other) == null, "VAC-Spiel nicht erkannt");
+        }
+        finally { DeleteTestDir(lib); }
+
         var old = new Regex(@"^(\s*)([^;#\[=\s][^=]*?)(\s*=\s*)(.*?)(\s*)$");
         foreach (string l in new[] { "Key=Value", "  Key = Value  ", "Frame Gen = auto ; x", "a=", "a =  ", "; kommentar = x", "[Sektion]", "x=y=z", "k=\tv\t", "=v", " k  =v w ", "k" })
         {
@@ -350,7 +366,7 @@ static partial class Core
     }
 
     // shortcut: Namensliste statt echter Erkennung; ein Spiel mit "launcher" im exe-Namen wird übersprungen, dann von Hand hinzufügen.
-    static readonly Regex NotTheGame = new Regex(@"\\(_?CommonRedist|Redist|Redistributables?|DirectX|Support|Installers?)\\|[^\\]*(unins|crash|setup|redist|launcher|helper|install|update|report|vc_|dxsetup|dotnet|prereq|easyanticheat|battleye|cefprocess|subprocess)[^\\]*$",
+    static readonly Regex NotTheGame = new Regex(@"\\(_?CommonRedist|Redist|Redistributables?|DirectX|Support|Installers?)\\|[^\\]*(unins|crash|setup|redist|launcher|helper|install|update|report|vc_|dxsetup|dotnet|prereq|easyanticheat|battleye|cefprocess|subprocess|dpinst|(?<!ob)server|vrmonitor|media_player)[^\\]*$",
         RegexOptions.IgnoreCase);
 
     // OptiScaler gibt es nur für 64-Bit-Spiele: Maschinentyp im PE-Kopf ist dann 0x8664.

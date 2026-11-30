@@ -301,7 +301,7 @@ partial class MainView
     System.Threading.CancellationTokenSource downloadCancel;
     readonly TaskbarItemInfo taskbar = new TaskbarItemInfo();
     readonly ItemsControl games;
-    readonly CheckBox bgSwitch, indicatorSwitch;
+    readonly CheckBox bgSwitch, indicatorSwitch, allGamesSwitch;
     bool nvOk; // NVIDIA-Karte mit nvapi64.dll: Presets und Indikator sichtbar
     bool removed; // „Alle Daten und Einträge entfernen“ ist gelaufen
     Dictionary<string, uint?> nvGlobalChoice, nvGlobalInitial; // Auswahl der globalen Presets und ihr Stand im Treiber, null = nicht gelesen
@@ -389,6 +389,7 @@ partial class MainView
         progress = Find<ProgressBar>("Progress");
         cancelButton = Find<Button>("CancelButton");
         bgSwitch = Find<CheckBox>("BackgroundSwitch");
+        allGamesSwitch = Find<CheckBox>("AllGamesSwitch");
         indicatorSwitch = Find<CheckBox>("IndicatorSwitch");
         Find<TextBlock>("VersionText").Text = "Version " + Core.AppVersion;
         tabs = Find<StackPanel>("Tabs");
@@ -512,6 +513,7 @@ partial class MainView
         bgSwitch.Click += OnSwitch;
         bgSwitch.IsEnabled = !Core.Isolated; // Testinstanz: echte Aufgabe und Registry bleiben unangetastet
         indicatorSwitch.Click += OnIndicator;
+        allGamesSwitch.Click += OnAllGames;
         win.Closing += (s, e) =>
         {
             if (removed) return; // Daten entfernt: keine neue state.json für die Fensterlage
@@ -1476,6 +1478,7 @@ partial class MainView
             if (state.lang == null && Lang.Picked != null) { state.lang = Lang.Picked; Core.SaveState(state); }
             ShowLibraries();
             ShowLanguage();
+            allGamesSwitch.IsChecked = state.allGames;
             Task nvidia = ShowNvidia();
             string notice = state.warning;
             // gespeicherte Spiele gleich zeigen, die Einrichtung läuft derweil
@@ -1562,12 +1565,13 @@ partial class MainView
     {
         int skipped = 0;
         var libraries = state.libraries.ToList();
+        bool all = state.allGames;
         var known = state.games.Concat(state.removed).ToList();
-        var found = await Task.Run(() => Core.MergeGames(Core.FindLauncherGames(libraries), known));
+        var found = await Task.Run(() => Core.MergeGames(Core.FindLauncherGames(libraries, all), known));
         foreach (var f in found)
         {
-            // Bibliotheksordner prüft LibraryGames schon auf Upscaler
-            if (f.Launcher != "Eigene" && !await Task.Run(() => Core.HasUpscaler(f.Dir))) { skipped++; continue; }
+            // Bibliotheksordner prüft LibraryGames schon auf Upscaler; mit allGames zählt jedes Spiel
+            if (!all && f.Launcher != "Eigene" && !await Task.Run(() => Core.HasUpscaler(f.Dir))) { skipped++; continue; }
             string dir = await Task.Run(() => Core.GameExeDir(f.Dir));
             if (dir == null || state.removed.Contains(dir, StringComparer.OrdinalIgnoreCase) || state.games.Contains(dir, StringComparer.OrdinalIgnoreCase)) continue;
             try { dir = Core.AddGame(state, dir); state.launchers[dir] = f.Launcher; state.launcherNames[dir] = f.Name; } catch (Exception) { }
@@ -1615,6 +1619,7 @@ partial class MainView
     async Task<int> ScanSteam()
     {
         int skipped = 0;
+        bool all = state.allGames; // einmal lesen: ein Klick auf den Schalter während der Suche gilt erst für die nächste
         var found = await Task.Run(() => Core.FindSteamGames());
         foreach (string g in found)
         {
@@ -1634,15 +1639,17 @@ partial class MainView
                 if (state.storeNames.TryGetValue(old, out v)) { state.storeNames.Remove(old); state.storeNames[g] = v; }
                 continue;
             }
-            // nur neue Ordner: Tools wie Lossless Scaling haben keinen Upscaler, Spiele schon in der Liste bleiben
+            // nur neue Ordner; ohne allGames bleiben Tools wie Lossless Scaling (kein Upscaler) draußen, Spiele schon in der Liste bleiben
             string game = g, build = await Task.Run(() => Core.SteamBuild(game)), seen;
-            if (!File.Exists(System.IO.Path.Combine(g, "OptiScaler.ini")))
+            if (!all && !File.Exists(System.IO.Path.Combine(g, "OptiScaler.ini")))
             {
                 // ohne buildid jedes Mal prüfen; mit gleicher buildid wie beim letzten Fehlschlag nicht erneut durchsuchen
                 if (build != null && state.noUpscaler.TryGetValue(g, out seen) && seen == build) { skipped++; continue; }
                 if (!await Task.Run(() => Core.HasUpscaler(game))) { if (build != null) state.noUpscaler[g] = build; skipped++; continue; }
             }
             state.noUpscaler.Remove(g);
+            var steamGame = await Task.Run(() => { try { return Core.FindSteamGame(game); } catch (Exception) { return null; } }); // unlesbares appmanifest: wie kein Treffer
+            if (steamGame != null && Core.SteamToolAppIds.Contains(steamGame.AppId)) continue; // SteamVR & Co.: kein Spiel
             try { Core.AddGame(state, g); } catch (Exception) { } // INI ohne exe daneben ist kein Spielordner
         }
         Core.SaveState(state);
@@ -2309,6 +2316,20 @@ partial class MainView
         finally { indicatorSwitch.IsEnabled = true; }
     }
 
+    // „Auch Spiele ohne DLSS, FSR oder XeSS“: gilt ab der nächsten Suche
+    void OnAllGames(object sender, RoutedEventArgs e)
+    {
+        bool on = allGamesSwitch.IsChecked == true;
+        try
+        {
+            state.allGames = on;
+            Core.SaveState(state);
+            Status(on ? Lang.T("Die Suche nimmt jetzt auch Spiele ohne DLSS, FSR oder XeSS auf.", "The search now also adds games without DLSS, FSR or XeSS.")
+                : Lang.T("Die Suche nimmt jetzt nur Spiele mit DLSS, FSR oder XeSS auf.", "The search now only adds games with DLSS, FSR or XeSS."));
+        }
+        catch (Exception ex) { if (state != null) state.allGames = !on; allGamesSwitch.IsChecked = !on; Status(ex.Message, true); }
+    }
+
     async void OnSwitch(object sender, RoutedEventArgs e)
     {
         bool on = bgSwitch.IsChecked == true;
@@ -2459,7 +2480,8 @@ static class Program
                     Core.Notify();
                     return 0;
                 case "--find-games": // nur lesend, ohne Steam: eine Zeile je Fund „Launcher<TAB>Name<TAB>Ordner“
-                    foreach (var g in Core.FindLauncherGames(Core.LoadState().libraries)) Console.WriteLine(g.Launcher + "\t" + g.Name + "\t" + g.Dir);
+                    var st = Core.LoadState();
+                    foreach (var g in Core.FindLauncherGames(st.libraries, st.allGames)) Console.WriteLine(g.Launcher + "\t" + g.Name + "\t" + g.Dir);
                     return 0;
                 case "--nv-read": // --nv-read [exe]: nur lesend, eine Zeile je Art „SR Preset K“; ohne exe das Basisprofil
                     if (!Core.NvAvailable()) { Console.WriteLine("Kein NVIDIA-Treiber mit NVIDIA-Karte."); return 1; }
