@@ -77,10 +77,27 @@ static partial class Core
             e.TryGetValue("url", out url);
             string t = DllTechs.FirstOrDefault(x => x == tech as string);
             Version v = DllVersion(version as string);
-            if (t == null || v == null) continue;
+            if (t == null || v == null || !DllNameFits(t, kv.Key)) continue;
             list[kv.Key] = new DllInfo { Name = kv.Key, Tech = t, Version = v, Url = DllUrl(kv.Key, url as string) };
         }
         return list;
+    }
+
+    // Feste Namen je Technik: eine manipulierte Liste kann so keine Spiel-DLL (etwa steam_api64.dll) gegen eine andere,
+    // vom selben Hersteller signierte Datei tauschen. Neue Dateinamen der Hersteller brauchen hier einen Eintrag.
+    public static bool DllNameFits(string tech, string name)
+    {
+        string pattern;
+        switch (tech)
+        {
+            case "DLSS": pattern = @"^nvngx_dlss\w*\.dll$"; break;
+            case "Streamline": pattern = @"^sl\.\w+\.dll$"; break;
+            case "XeSS": pattern = @"^libxe(ss|ll)\w*\.dll$"; break;
+            case "FSR": pattern = @"^amd_fidelityfx\w*\.dll$"; break;
+            case "DirectStorage": pattern = @"^dstorage(core)?\.dll$"; break;
+            default: return false;
+        }
+        return Regex.IsMatch(name, pattern, RegexOptions.IgnoreCase);
     }
 
     static void WriteAtomic(string file, string text)
@@ -228,7 +245,7 @@ static partial class Core
         if (proxy != null) own.Add(Path.GetFullPath(proxy));
         string root = DllRoot(dir);
         var found = new List<DllFinding>();
-        foreach (string f in Walk(root, "*.dll", 8))
+        foreach (string f in Walk(root, "*.dll", 8, false))
         {
             DllInfo info;
             if (!list.TryGetValue(Path.GetFileName(f), out info) || (techs != null && !techs.Contains(info.Tech))) continue;
@@ -350,7 +367,7 @@ static partial class Core
     {
         if (!Directory.Exists(dir)) throw new Exception(Lang.T("Ordner nicht gefunden: {0}", "Folder not found: {0}", dir));
         string root = DllRoot(dir);
-        return Walk(root, "*.dlsss", 8)
+        return Walk(root, "*.dlsss", 8, false)
             .Where(b => !b.EndsWith(".dll.dlsss", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(b.Substring(root.Length), NotGameDll, RegexOptions.IgnoreCase))
             .Select(b =>
             {
@@ -409,6 +426,10 @@ static partial class Core
         var swapped = ParseDllManifest("{\"libxess.dll\":{\"version\":\"2.0.2.68\",\"technology\":\"XeSS\"},\"nvngx_dlss.dll\":{\"version\":\"310.9.16.0\",\"technology\":\"DLSS\"}}");
         var newer = ParseDllManifest("{\"libxess.dll\":{\"version\":\"2.0.2.69\",\"technology\":\"XeSS\"},\"nvngx_dlss.dll\":{\"version\":\"310.9.16.0\",\"technology\":\"DLSS\"}}");
         check(DllListKey(list) == DllListKey(swapped) && DllListKey(list) != DllListKey(newer), "Listenstand für die Meldung falsch");
+        var foreign = ParseDllManifest("{\"steam_api64.dll\":{\"version\":\"99.0\",\"technology\":\"DirectStorage\"},\"nvngx_dlss.dll\":{\"version\":\"1.0\",\"technology\":\"XeSS\"},"
+            + "\"dstoragecore.dll\":{\"version\":\"1.0\",\"technology\":\"DirectStorage\"},\"sl.dlss_g.dll\":{\"version\":\"1.0\",\"technology\":\"Streamline\"},"
+            + "\"libxell.dll\":{\"version\":\"1.0\",\"technology\":\"XeSS\"},\"amd_fidelityfx_upscaler_vk.dll\":{\"version\":\"1.0\",\"technology\":\"FSR\"},\"nvngx_dlssg.dll\":{\"version\":\"1.0\",\"technology\":\"DLSS\"}}");
+        check(string.Join(",", foreign.Keys.OrderBy(k => k)) == "amd_fidelityfx_upscaler_vk.dll,dstoragecore.dll,libxell.dll,nvngx_dlssg.dll,sl.dlss_g.dll", "fremder DLL-Name aus der Liste angenommen");
 
         // Signatur: kernel32.dll ist (auch) eingebettet von Microsoft signiert
         string kernel = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "kernel32.dll");

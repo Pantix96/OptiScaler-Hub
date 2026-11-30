@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -149,7 +150,7 @@ static partial class Core
         string api;
         var own = new HashSet<string>(ReadManifest(dir, out api).Select(f => Path.GetFullPath(Path.Combine(dir, f))), StringComparer.OrdinalIgnoreCase);
         own.Add(Path.GetFullPath(proxy.File));
-        foreach (string f in Walk(dir, "*.dlsss", 0).Where(f => own.Contains(Path.GetFullPath(SwappedDll(f)))).Concat(Walk(Path.Combine(dir, "OptiScaler"), "*.dlsss"))
+        foreach (string f in Walk(dir, "*.dlsss", 0).Where(f => own.Contains(Path.GetFullPath(SwappedDll(f)))).Concat(ThroughLink(dir, Path.Combine(dir, "OptiScaler", "x")) ? new string[0] : Walk(Path.Combine(dir, "OptiScaler"), "*.dlsss", int.MaxValue, false))
             .Where(f => !f.EndsWith(".dll.dlsss", StringComparison.OrdinalIgnoreCase)))
         {
             string dll = SwappedDll(f);
@@ -193,11 +194,50 @@ static partial class Core
         return api;
     }
 
-    // Löscht nur innerhalb des Spielordners, auch wenn die Dateiliste manipuliert ist
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct FindData
+    {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+        public uint SizeHigh, SizeLow, Tag, Reserved;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string ShortName;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileW(string name, out FindData data);
+    [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr handle);
+
+    // Link = Reparse Point, der auf ein anderes Ziel zeigt (Junction, Symlink: Name-Surrogate-Bit im Tag).
+    // OneDrive-Ordner tragen ebenfalls einen Reparse Point (Tag 0x9000601A), sind aber keiner.
+    public static bool IsLink(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0) return false;
+        FindData d;
+        IntPtr h = FindFirstFileW(path.TrimEnd('\\'), out d);
+        if (h == new IntPtr(-1)) return true; // Tag unlesbar: vorsichtshalber wie ein Link
+        FindClose(h);
+        return (d.Tag & 0x20000000) != 0;
+    }
+
+    // Ob ein Ordner zwischen root und path ein Link ist (Junction, Symlink): dann führt path womöglich aus dem Spielordner hinaus,
+    // obwohl der Pfad als Text darin liegt. root selbst darf ein Link sein, etwa eine verschobene Spielbibliothek.
+    static bool ThroughLink(string root, string path)
+    {
+        string top = Path.GetFullPath(root).TrimEnd('\\');
+        for (string d = Path.GetDirectoryName(Path.GetFullPath(path)); d != null && d.Length > top.Length; d = Path.GetDirectoryName(d))
+            if (Directory.Exists(d) && IsLink(d)) return true;
+        return false;
+    }
+
+    static Exception LinkError(string path)
+    {
+        return new Exception(Lang.T("Im Spielordner ist ein Ordner ein Link (Junction oder Symlink), die App schreibt nicht hindurch: {0}", "A folder in the game folder is a link (junction or symlink); the app does not write through it: {0}", path));
+    }
+
+    // Löscht nur innerhalb des Spielordners, auch wenn die Dateiliste manipuliert ist oder ein Ordner-Link nach außen zeigt
     static void DeleteFiles(string dir, List<string> files)
     {
         string root = Path.GetFullPath(dir) + "\\";
-        files = files.Where(f => Path.GetFullPath(Path.Combine(dir, f)).StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
+        files = files.Where(f => Path.GetFullPath(Path.Combine(dir, f)).StartsWith(root, StringComparison.OrdinalIgnoreCase) && !ThroughLink(dir, Path.Combine(dir, f))).ToList();
         foreach (string f in files)
         {
             string full = Path.Combine(dir, f);
@@ -237,6 +277,7 @@ static partial class Core
             foreach (var e in entries)
                 if (!Path.GetFullPath(Path.Combine(dir, dest(e))).StartsWith(root, StringComparison.OrdinalIgnoreCase))
                     throw new Exception(Lang.T("Das Paket enthält einen Pfad außerhalb des Spielordners: {0}", "The package contains a path outside the game folder: {0}", e.FullName));
+                else if (ThroughLink(dir, Path.Combine(dir, dest(e)))) throw LinkError(Path.Combine(dir, dest(e)));
             // erst prüfen, dann alte Dateien samt Liste nach backup\alt: ein unbrauchbares Paket lässt die Installation unangetastet
             string alt = Path.Combine(backup, "alt");
             var old = ReadManifest(dir, out oldApi).Where(f => Path.GetFullPath(Path.Combine(dir, f)).StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -263,6 +304,10 @@ static partial class Core
 
     static void Move(string file, string to, List<KeyValuePair<string, string>> moved)
     {
+        // Ziele liegen immer unter <Spielordner>\BackupDir\…; davor steht der Spielordner
+        int i = to.IndexOf("\\" + BackupDir + "\\", StringComparison.OrdinalIgnoreCase);
+        string game = i > 0 ? to.Substring(0, i + 1) : null; // mit \ am Ende, sonst wäre "E:" bei einem Spiel im Laufwerksstamm der aktuelle Ordner
+        if (game != null && (ThroughLink(game, file) || ThroughLink(game, to))) throw LinkError(ThroughLink(game, file) ? file : to);
         Directory.CreateDirectory(Path.GetDirectoryName(to));
         File.Move(file, to);
         moved.Add(new KeyValuePair<string, string>(file, to));
@@ -446,7 +491,11 @@ static partial class Core
             Directory.CreateDirectory(Path.Combine(to, d.Substring(from.Length + 1)));
         Directory.CreateDirectory(to);
         foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
-            File.Copy(f, Path.Combine(to, f.Substring(from.Length + 1)), true);
+        {
+            string target = Path.Combine(to, f.Substring(from.Length + 1));
+            if (ThroughLink(Path.GetDirectoryName(to), target)) throw LinkError(target); // auch to selbst: es liegt im Spielordner
+            File.Copy(f, target, true);
+        }
     }
 
     static string Fetch(string url)
@@ -863,6 +912,7 @@ static partial class Core
         if (FindReShade(dir) == null) throw new Exception(Lang.T("Kein ReShade in diesem Ordner.", "No ReShade in this folder."));
         MoveOldBackups(dir);
         string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"), "ReShade");
+        if (ThroughLink(dir, Path.Combine(backup, "x"))) throw LinkError(backup);
         Directory.CreateDirectory(backup);
         int moved = 0;
         foreach (string f in Directory.GetFiles(dir))
@@ -1034,6 +1084,9 @@ static partial class Core
     static void MoveOldBackups(string dir)
     {
         string old = Path.Combine(dir, Legacy.BackupDir), now = Path.Combine(dir, BackupDir);
+        // Ausnahme vom „bricht nie ab“: ist einer der Ordner, in die die Aktionen schreiben, ein Link, bricht jede Aktion hier ab, bevor sie etwas ändert
+        foreach (string d in new[] { old, now, Path.Combine(dir, "OptiScaler"), Path.Combine(dir, "reshade-shaders") })
+            if (ThroughLink(dir, Path.Combine(d, "x"))) throw LinkError(d);
         try
         {
             if (!Directory.Exists(old)) return;
@@ -1054,6 +1107,7 @@ static partial class Core
             string t = Path.Combine(to, Path.GetFileName(d));
             try { if (!Directory.Exists(t) && !File.Exists(t)) { Directory.Move(d, t); continue; } }
             catch (Exception) { } // einzeln weiter
+            if (IsLink(d)) { Log("Sicherung ist ein Ordner-Link, nicht umgezogen: " + d); continue; } // nicht hinein: Ziel läge außerhalb
             try { MoveInto(d, t, false); }
             catch (Exception e) { Log("Sicherung nicht umgezogen: " + d + ": " + e.Message); }
         }
@@ -1074,6 +1128,58 @@ static partial class Core
             catch (Exception e) { Log("Sicherung nicht umgezogen: " + f + ": " + e.Message); }
         }
         try { Directory.Delete(from); } catch (Exception) { } // nicht leer: der Rest bleibt im alten Ordner
+    }
+
+    // Ordner-Link im Spielordner: Löschen, Verschieben und Durchsuchen dürfen nicht hindurch
+    static void LinkSelfTest(Action<bool, string> check)
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), "oshub-selftest-link-" + Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(tmp, "game"), outside = Path.Combine(tmp, "aussen"), link = Path.Combine(game, "OptiScaler");
+        string game2 = Path.Combine(tmp, "game2"), link2 = Path.Combine(game2, Legacy.BackupDir, "s");
+        try
+        {
+            Directory.CreateDirectory(game);
+            Directory.CreateDirectory(outside);
+            File.WriteAllText(Path.Combine(outside, "opfer.dll"), "x");
+            File.WriteAllText(Path.Combine(outside, "opfer.dlsss"), "x");
+            var psi = new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + outside + "\"") { UseShellExecute = false, CreateNoWindow = true };
+            using (var p = Process.Start(psi)) p.WaitForExit();
+            check(Directory.Exists(link) && IsLink(link) && !IsLink(outside), "Test-Junction nicht angelegt oder nicht erkannt");
+            // OneDrive-Ordner haben einen Reparse Point, sind aber kein Link (nur prüfbar, wo OneDrive eingerichtet ist)
+            string cloud = Environment.GetEnvironmentVariable("OneDrive");
+            foreach (string c in cloud != null && Directory.Exists(cloud) ? Directory.GetDirectories(cloud).Take(20) : new string[0])
+                if ((File.GetAttributes(c) & FileAttributes.ReparsePoint) != 0) check(!IsLink(c), "OneDrive-Ordner als Link erkannt: " + c);
+            check(ThroughLink(game, Path.Combine(link, "opfer.dll")) && !ThroughLink(game, Path.Combine(game, "dxgi.dll")) && !ThroughLink(link, Path.Combine(link, "opfer.dll")), "Ordner-Link falsch erkannt");
+            DeleteFiles(game, new List<string> { @"OptiScaler\opfer.dll" });
+            check(File.Exists(Path.Combine(outside, "opfer.dll")), "Löschen ging durch einen Ordner-Link");
+            bool refused = false;
+            try { Move(Path.Combine(link, "opfer.dll"), Path.Combine(game, BackupDir, "1", "opfer.dll"), new List<KeyValuePair<string, string>>()); }
+            catch (Exception) { refused = true; }
+            check(refused && File.Exists(Path.Combine(outside, "opfer.dll")), "Verschieben ging durch einen Ordner-Link");
+            check(!Walk(game, "*.dlsss", 8, false).Any() && Walk(game, "*.dlsss", 8).Any(), "Suche folgt dem Ordner-Link");
+            refused = false;
+            try { MoveOldBackups(game); } catch (Exception) { refused = true; }
+            check(refused, "Aktion im Spielordner trotz Ordner-Link begonnen");
+            string src = Path.Combine(tmp, "quelle");
+            Directory.CreateDirectory(src);
+            File.WriteAllText(Path.Combine(src, "opfer.dll"), "neu");
+            refused = false;
+            try { CopyTree(src, link); } catch (Exception) { refused = true; }
+            check(refused && File.ReadAllText(Path.Combine(outside, "opfer.dll")) == "x", "Kopieren ging durch einen Ordner-Link");
+            // alte Sicherung als Link, gleichnamige neue vorhanden: MoveInto darf nicht hinein
+            Directory.CreateDirectory(Path.Combine(game2, Legacy.BackupDir));
+            Directory.CreateDirectory(Path.Combine(game2, BackupDir, "s"));
+            psi = new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link2 + "\" \"" + outside + "\"") { UseShellExecute = false, CreateNoWindow = true };
+            using (var p = Process.Start(psi)) p.WaitForExit();
+            MoveOldBackups(game2);
+            check(Directory.Exists(link2) && File.Exists(Path.Combine(outside, "opfer.dll")), "Umzug der Sicherung ging durch einen Ordner-Link");
+        }
+        finally
+        {
+            if (Directory.Exists(link)) Directory.Delete(link); // nur den Link, nicht das Ziel
+            if (Directory.Exists(link2)) Directory.Delete(link2);
+            DeleteTestDir(tmp);
+        }
     }
 
     static void BackupMoveSelfTest(Action<bool, string> check)

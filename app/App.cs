@@ -2287,18 +2287,14 @@ partial class MainView
         Core.SaveState(state);
     }
 
-    // HKLM braucht Administratorrechte: die eigene exe einmal erhöht mit --dlss-indicator starten, danach neu lesen
+    // HKLM braucht Administratorrechte: reg.exe einmal erhöht starten, danach neu lesen
     async void OnIndicator(object sender, RoutedEventArgs e)
     {
         bool on = indicatorSwitch.IsChecked == true;
         indicatorSwitch.IsEnabled = false;
         try
         {
-            var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--dlss-indicator " + (on ? "on" : "off"))
-            {
-                Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden
-            };
-            using (var p = Process.Start(start)) await Task.Run(() => p.WaitForExit());
+            using (var p = Process.Start(Core.DlssIndicatorCommand(on))) await Task.Run(() => p.WaitForExit());
             bool now = await Task.Run(() => Core.DlssIndicator()) == true;
             indicatorSwitch.IsChecked = now;
             if (now == on) Status(Lang.T("DLSS-Indikator ", "DLSS indicator ") + (on ? Lang.T("eingeschaltet", "turned on") : Lang.T("ausgeschaltet", "turned off")) + Lang.T(". Gilt nach einem Neustart des Spiels.", ". Takes effect after the game restarts."));
@@ -2469,10 +2465,6 @@ static class Program
                     if (!Core.NvAvailable()) { Console.WriteLine("Kein NVIDIA-Treiber mit NVIDIA-Karte."); return 1; }
                     foreach (NvPreset np in Core.NvRead(args.Length > 1 ? args[1] : null))
                         Console.WriteLine(np.Kind + " " + (np.Set ? Core.NvPresetName(np.Kind, np.Value) : "nicht gesetzt"));
-                    return 0;
-                case "--dlss-indicator": // --dlss-indicator on|off: schreibt den HKLM-Wert; nur über den erhöhten Selbststart aus der App
-                    if (args.Length < 2 || (args[1] != "on" && args[1] != "off")) { Console.WriteLine("Aufruf: --dlss-indicator on|off"); return 2; }
-                    Core.SetDlssIndicator(args[1] == "on");
                     return 0;
                 case "--uninstall-app": // wie „Alle Daten und Einträge entfernen“ in den Einstellungen, ohne Fenster
                     // offenes Fenster: die laufende exe und state.json würden bleiben. Ohne Konsole, daher MessageBox

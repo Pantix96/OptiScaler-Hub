@@ -181,8 +181,8 @@ the app.
 
 The app runs without administrator rights. Only the DLSS indicator needs them, because the value
 `ShowDlssIndicator` is under `HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore`. When you toggle it,
-the app restarts itself once elevated with `--dlss-indicator on|off`, and Windows asks for
-permission. The app writes driver presets without elevation through `nvapi64.dll`; if that fails, it
+the app runs Windows' own `reg.exe` once elevated to set that one value, and Windows asks for
+permission. The app itself never runs with administrator rights. The app writes driver presets without elevation through `nvapi64.dll`; if that fails, it
 reports the error.
 
 ## For developers

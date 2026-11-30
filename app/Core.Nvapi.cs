@@ -2,6 +2,7 @@
 // IDs, Setting-Nummern und Strukturgrößen stammen aus eigener Recherche, kein fremder Code.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -290,17 +291,22 @@ static partial class Core
         }
     }
 
-    // Braucht Administratorrechte; die App ruft das nur über den erhöhten Selbststart mit --dlss-indicator auf.
+    // Braucht Administratorrechte: die App startet dafür reg.exe aus System32 erhöht, nicht sich selbst.
+    // So läuft nie Code aus dem vom Nutzer beschreibbaren Ordner der exe (etwa eine dort abgelegte .config) mit Adminrechten.
     // Aus schreibt 0 statt zu löschen: so stand es nach der Treiberinstallation da.
-    public static void SetDlssIndicator(bool on)
+    public static ProcessStartInfo DlssIndicatorCommand(bool on)
     {
-        using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-        using (var k = hklm.CreateSubKey(NgxKey))
-            k.SetValue("ShowDlssIndicator", on ? 0x400 : 0, RegistryValueKind.DWord);
+        return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "reg.exe"),
+            "add \"HKLM\\" + NgxKey + "\" /v ShowDlssIndicator /t REG_DWORD /d " + (on ? 0x400 : 0) + " /f /reg:64")
+        { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
     }
 
     static void NvSelfTest(Action<bool, string> check)
     {
+        var cmd = DlssIndicatorCommand(true);
+        check(string.Equals(cmd.FileName, Path.Combine(Environment.SystemDirectory, "reg.exe"), StringComparison.OrdinalIgnoreCase) && cmd.Verb == "runas"
+            && cmd.Arguments == @"add ""HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore"" /v ShowDlssIndicator /t REG_DWORD /d 1024 /f /reg:64"
+            && DlssIndicatorCommand(false).Arguments.Contains(" /d 0 /f"), "Befehl für den DLSS-Indikator falsch: " + cmd.Arguments);
         check(NvPresetName("SR", 0x0B) == "Preset K" && NvPresetName("RR", 4) == "Preset D" && NvPresetName("FG", 1) == "Preset A"
             && NvPresetName("SR", 0xFFFFFF) == "Empfohlen" && NvPresetName("FG", 0xFFFFFF) == "Neuestes"
             && NvPresetName("FG", 0xFFFFFE) == "Empfohlen" && NvPresetName("RR", 0) == "Aus"

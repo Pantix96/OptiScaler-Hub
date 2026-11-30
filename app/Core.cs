@@ -239,7 +239,8 @@ static partial class Core
         return path;
     }
 
-    static IEnumerable<string> Walk(string dir, string pattern, int maxDepth = int.MaxValue)
+    // links = false: Unterordner, die Links sind (Junction, Symlink), auslassen. Für alles, was danach Dateien ersetzt oder verschiebt.
+    static IEnumerable<string> Walk(string dir, string pattern, int maxDepth = int.MaxValue, bool links = true)
     {
         var pending = new Stack<KeyValuePair<string, int>>();
         pending.Push(new KeyValuePair<string, int>(dir, 0));
@@ -247,7 +248,12 @@ static partial class Core
         {
             var d = pending.Pop();
             string[] files, subs;
-            try { files = Directory.GetFiles(d.Key, pattern); subs = d.Value < maxDepth ? Directory.GetDirectories(d.Key) : new string[0]; }
+            try
+            {
+                files = Directory.GetFiles(d.Key, pattern);
+                subs = d.Value < maxDepth ? Directory.GetDirectories(d.Key) : new string[0];
+                if (!links) subs = subs.Where(s => !IsLink(s)).ToArray();
+            }
             catch (UnauthorizedAccessException) { continue; }
             catch (IOException) { continue; }
             foreach (var f in files) yield return f;
@@ -1395,6 +1401,7 @@ static partial class Core
         ApiSelfTest(check);
         LegacySelfTest(check);
         BackupMoveSelfTest(check);
+        LinkSelfTest(check);
         ModelSelfTest(check);
         SelfInstallSelfTest(check);
         Lang.SelfTest(check);
