@@ -7,7 +7,7 @@ OptiScaler Hub is a Windows app for PC gamers who want to use
 copying files into game folders by hand. You add your games to a list once. After that you install
 and update F5 with one click, bring the DLSS, FSR and XeSS files of your games up to date, and set
 the DLSS presets in the NVIDIA driver. Before the app replaces a file in a game folder, it backs up
-the old one, so you can undo every change.
+the old one, so you can undo any file change it makes.
 
 The interface is available in English and German. You pick the language on first start and can
 change it later in Settings (it applies from the next start).
@@ -57,6 +57,11 @@ game loads OptiScaler. On an update the app keeps the values you changed yoursel
 if a new one causes problems. Frame Generation is set on the game page, tab OptiScaler; the app
 shows the detected values there together with a recommendation.
 
+The app never deletes, moves or copies a file through a folder link (junction or symlink) inside a
+game folder. If the backup folder, `OptiScaler\` or `reshade-shaders\` is such a link, it stops with
+an error before changing anything. A game folder that is itself a link, for example a Steam library
+you moved to another drive, works as usual. OneDrive folders don't count as links.
+
 ### Detect and remove third-party installations
 
 The app detects installations it did not make itself, for example OptiScaler installed by hand or
@@ -101,13 +106,17 @@ The app brings the DLSS, Streamline, XeSS, FSR and DirectStorage DLLs of one gam
 the versions in the DLL list of DLSS Updater
 ([Recol/DLSS-Updater-DLLs](https://github.com/Recol/DLSS-Updater-DLLs)). Before replacing anything
 it shows every file with its old and new version for you to confirm. Every replaced file is backed
-up and can be restored per game. Only files with a valid signature from the vendor (NVIDIA, Intel,
-AMD, Microsoft) go into a game folder; `nvngx_dlssnr.dll` is never offered as an update.
+up as a `.dlsss` file next to it and can be restored per game or one file at a time. Only files
+with a valid signature from the vendor (NVIDIA, Intel, AMD, Microsoft) go into a game folder;
+`nvngx_dlssnr.dll` is never offered as an update. From the list the app takes only file names it
+knows for each technology (such as `nvngx_dlss*.dll`, `sl.*.dll`, `libxess*.dll`,
+`amd_fidelityfx*.dll` and `dstorage.dll`), so the list cannot make it replace any other DLL of a game.
 
 Games on the block list of DLSS Updater and games you exclude yourself are skipped. Games with
 anti-cheat (for example Easy Anti-Cheat or BattlEye) are skipped when you update all games; a single
-game with anti-cheat is updated only after a confirmation. Without a loaded block list (no network)
-the app replaces nothing.
+game with anti-cheat is updated only after a confirmation. If the block list has never been
+downloaded, for example because there was no network on first use, the app replaces nothing. After
+that it works offline with the saved lists.
 
 ### ReShade
 
@@ -124,8 +133,9 @@ Generation in the driver, either for all games (Settings) or for a single game (
 Driver; the exe is suggested and can be changed). The driver applies these presets to DLSS games
 without OptiScaler too. The preset in the OptiScaler tab, by contrast, only applies to OptiScaler.
 Without a window, `OptiScaler-Hub.exe --nv-read [exe]` prints the presets that are set without
-changing anything (its output is in German). The DLSS indicator, which shows the active DLSS version
-in the game, is switched on and off in Settings.
+changing anything (its output is in German). The DLSS indicator shows the running DLSS version and
+preset in the game. You switch it on and off in Settings; Windows asks for administrator rights each
+time, and the change applies after the game restarts.
 
 ### Background check
 
@@ -171,7 +181,7 @@ before you share them in a bug report.
 scheduled task, the app's registry entries and the app's files in the data folder (game list,
 caches, model store). Other files in the data folder stay, together with their folders. Your games
 stay as they are, with their mods and backups. If the exe is outside the data folder, delete it
-yourself afterwards.
+yourself afterwards. `--uninstall-app` refuses to run while the app window is open.
 
 This does not reset driver presets or the DLSS indicator; set them back to default in Settings
 first. Uninstall OptiScaler from each game with "Uninstall" before that if you installed it with
@@ -181,9 +191,10 @@ the app.
 
 The app runs without administrator rights. Only the DLSS indicator needs them, because the value
 `ShowDlssIndicator` is under `HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore`. When you toggle it,
-the app runs Windows' own `reg.exe` once elevated to set that one value, and Windows asks for
-permission. The app itself never runs with administrator rights. The app writes driver presets without elevation through `nvapi64.dll`; if that fails, it
-reports the error.
+the app starts Windows' own `reg.exe` from System32 with administrator rights to set this one value.
+The Windows prompt therefore names reg.exe (Registry Console Tool), not OptiScaler Hub. The app
+itself never runs elevated. Driver presets need no elevation: the app writes them through
+`nvapi64.dll` and reports an error if that fails.
 
 ## For developers
 
