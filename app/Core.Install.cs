@@ -237,8 +237,10 @@ static partial class Core
         IntPtr h = FindFirstFileW(path.TrimEnd('\\'), out d);
         if (h == new IntPtr(-1)) return true; // Tag unlesbar: vorsichtshalber wie ein Link
         FindClose(h);
-        return (d.Tag & 0x20000000) != 0;
+        return IsLinkTag(d.Tag);
     }
+
+    static bool IsLinkTag(uint tag) { return (tag & 0x20000000) != 0; } // Name-Surrogate-Bit
 
     // Ob ein Ordner zwischen root und path ein Link ist (Junction, Symlink): dann führt path womöglich aus dem Spielordner hinaus,
     // obwohl der Pfad als Text darin liegt. root selbst darf ein Link sein, etwa eine verschobene Spielbibliothek.
@@ -1177,10 +1179,9 @@ static partial class Core
             var psi = new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + outside + "\"") { UseShellExecute = false, CreateNoWindow = true };
             using (var p = Process.Start(psi)) p.WaitForExit();
             check(Directory.Exists(link) && IsLink(link) && !IsLink(outside), "Test-Junction nicht angelegt oder nicht erkannt");
-            // OneDrive-Ordner haben einen Reparse Point, sind aber kein Link (nur prüfbar, wo OneDrive eingerichtet ist)
-            string cloud = Environment.GetEnvironmentVariable("OneDrive");
-            foreach (string c in cloud != null && Directory.Exists(cloud) ? Directory.GetDirectories(cloud).Take(20) : new string[0])
-                if ((File.GetAttributes(c) & FileAttributes.ReparsePoint) != 0) check(!IsLink(c), "OneDrive-Ordner als Link erkannt: " + c);
+            // Tags: Junction und Mount-Point (etwa der entsperrte OneDrive-Tresor) 0xA0000003, Symlink 0xA000000C sind Links;
+            // OneDrive-Cloud-Ordner (0x9000601A, 0x9000E01A) nicht. Die App selbst sieht deren Reparse Point meist gar nicht (Windows blendet ihn aus).
+            check(IsLinkTag(0xA0000003) && IsLinkTag(0xA000000C) && !IsLinkTag(0x9000601A) && !IsLinkTag(0x9000E01A), "Reparse-Tag falsch eingeordnet");
             check(ThroughLink(game, Path.Combine(link, "opfer.dll")) && !ThroughLink(game, Path.Combine(game, "dxgi.dll")) && !ThroughLink(link, Path.Combine(link, "opfer.dll")), "Ordner-Link falsch erkannt");
             DeleteFiles(game, new List<string> { @"OptiScaler\opfer.dll" });
             check(File.Exists(Path.Combine(outside, "opfer.dll")), "Löschen ging durch einen Ordner-Link");
