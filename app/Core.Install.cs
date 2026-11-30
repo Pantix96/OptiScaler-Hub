@@ -27,6 +27,26 @@ static partial class Core
             return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "");
     }
 
+    // Merkliste „Prüfsumme  Paketname“ je Paket beim ersten Download. GitHub-Releases lassen sich ersetzen; hat dasselbe Paket
+    // später eine andere Prüfsumme, wurde das Release still getauscht (etwa ein übernommenes Konto): dann nichts installieren.
+    static string KnownDigestsFile { get { return Path.Combine(Home, "pakete.sha256"); } }
+
+    // record = false: nur prüfen (vor dem Download), true: unbekanntes Paket eintragen (nach der Prüfung des Downloads)
+    static void KnownDigest(string file, string name, string sha, bool record = true)
+    {
+        var lines = File.Exists(file) ? File.ReadAllLines(file) : new string[0];
+        foreach (string l in lines)
+        {
+            string[] p = l.Split(new[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
+            if (p.Length < 2 || p[1].Trim() != name) continue;
+            if (string.Equals(p[0], sha, StringComparison.OrdinalIgnoreCase)) return;
+            throw new Exception(Lang.T("{0} hat sich auf GitHub geändert, seit die App es zum ersten Mal geladen hat (Prüfsumme damals {1}, jetzt {2}). Das Release wurde ersetzt, nichts installiert. Wenn die Autoren das bestätigen, die Zeile in {3} löschen.",
+                "{0} has changed on GitHub since the app first downloaded it (checksum then {1}, now {2}). The release was replaced, nothing installed. If its authors confirm the change, delete the line in {3}.", name, p[0], sha.ToLowerInvariant(), file));
+        }
+        // ganz neu schreiben statt anhängen: nach Handbearbeitung fehlt oft das letzte Zeilenende, dann klebten zwei Einträge zusammen
+        if (record) File.WriteAllLines(file, lines.Concat(new[] { sha.ToLowerInvariant() + "  " + name }));
+    }
+
     // cancel: bricht nur den Download ab (OperationCanceledException), die .part-Datei wird gelöscht
     public static string GetPackage(Release latest, Action<double> progress, CancellationToken cancel = default(CancellationToken))
     {
@@ -40,6 +60,7 @@ static partial class Core
         {
             try { File.Delete(old); } catch (IOException) { }
         }
+        KnownDigest(KnownDigestsFile, latest.Name, latest.Sha256, false); // vor dem Download: ein ersetztes Release verdrängt nicht das gute Paket im Cache
         Func<bool> valid = () => string.Equals(Sha256Of(file), latest.Sha256, StringComparison.OrdinalIgnoreCase);
         string cached = File.Exists(file) ? Sha256Of(file) : null;
         if (!string.Equals(cached, latest.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -97,6 +118,7 @@ static partial class Core
                 throw new Exception(Lang.T("SHA-256 des Downloads passt nicht zu GitHub. Datei gelöscht, nichts installiert.", "The SHA-256 of the download does not match GitHub. File deleted, nothing installed."));
             }
         }
+        KnownDigest(KnownDigestsFile, latest.Name, latest.Sha256);
         // Unbrauchbares Paket hier abweisen, bevor irgendein Spiel angefasst wird
         using (var z = ZipFile.OpenRead(file))
             if (z.GetEntry("OptiScaler.dll") == null) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.dll. Nichts installiert.", "The package contains no OptiScaler.dll. Nothing installed."));
@@ -485,12 +507,21 @@ static partial class Core
         return true;
     }
 
-    static void CopyTree(string from, string to)
+    // Was ein Effektpaket in die Spiele bringen darf: Shader, Texturen, LUTs und Lizenztexte (Stand der offiziellen Liste 2026-11)
+    static readonly string[] EffectFileTypes = { ".fx", ".fxh", ".png", ".jpg", ".jpeg", ".dds", ".bmp", ".tga", ".cube", ".txt" };
+
+    static bool IsEffectFile(string file)
+    {
+        return EffectFileTypes.Contains(Path.GetExtension(file).ToLowerInvariant());
+    }
+
+    // keep: nur diese Dateien kopieren (null = alle)
+    static void CopyTree(string from, string to, Func<string, bool> keep = null)
     {
         foreach (string d in Directory.GetDirectories(from, "*", SearchOption.AllDirectories))
             Directory.CreateDirectory(Path.Combine(to, d.Substring(from.Length + 1)));
         Directory.CreateDirectory(to);
-        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories).Where(f => keep == null || keep(f)))
         {
             string target = Path.Combine(to, f.Substring(from.Length + 1));
             if (ThroughLink(Path.GetDirectoryName(to), target)) throw LinkError(target); // auch to selbst: es liegt im Spielordner
@@ -582,10 +613,11 @@ static partial class Core
         string effects = Path.Combine(root, "effects");
         string stamp = Path.Combine(root, "effects.stand");
         // shortcut: Effekte höchstens alle 7 Tage neu laden statt bei jeder Installation; Ordner löschen erzwingt es.
-        if (!Directory.Exists(effects) || !File.Exists(stamp) || File.GetLastWriteTime(stamp) < DateTime.Now.AddDays(-7))
+        // "v2": Stand mit Dateityp-Filter (IsEffectFile); ältere Stände ohne Filter werden einmal neu gebaut
+        if (!Directory.Exists(effects) || !File.Exists(stamp) || !File.ReadAllText(stamp).StartsWith("v2 ") || File.GetLastWriteTime(stamp) < DateTime.Now.AddDays(-7))
         {
             BuildEffects(effects, status);
-            File.WriteAllText(stamp, DateTime.Now.ToString("s"));
+            File.WriteAllText(stamp, "v2 " + DateTime.Now.ToString("s"));
         }
         return new[] { dll, effects };
     }
@@ -678,8 +710,8 @@ static partial class Core
                     if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new Exception(Lang.T("Zielpfad außerhalb: {0}", "Target path outside the folder: {0}", rel));
                     return full;
                 };
-                if (shaders != null) CopyTree(shaders, dest("InstallPath", "Shaders"));
-                if (textures != null) CopyTree(textures, dest("TextureInstallPath", "Textures"));
+                if (shaders != null) CopyTree(shaders, dest("InstallPath", "Shaders"), IsEffectFile);
+                if (textures != null) CopyTree(textures, dest("TextureInstallPath", "Textures"), IsEffectFile);
                 done++;
             }
             catch (Exception e) { failed++; Log("Effektpaket " + name + ": " + e.Message); } // ein fehlendes Paket soll die übrigen nicht verhindern

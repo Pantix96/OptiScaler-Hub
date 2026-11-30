@@ -239,6 +239,54 @@ static partial class Core
         return path;
     }
 
+    // Merkliste der Paket-Prüfsummen, Dateitypen der Effektpakete, Steam-installdir, INI-Zeilen ohne quadratische Laufzeit
+    static void AuditSelfTest(Action<bool, string> check)
+    {
+        string list = Path.Combine(Path.GetTempPath(), "oshub-selftest-pakete-" + Guid.NewGuid().ToString("N") + ".sha256");
+        try
+        {
+            KnownDigest(list, "v1-F5.zip", "AA11");
+            KnownDigest(list, "v1-F5.zip", "aa11"); // gleiche Prüfsumme, andere Schreibweise
+            KnownDigest(list, "v2-F5.zip", "BB22");
+            bool refused = false;
+            try { KnownDigest(list, "v1-F5.zip", "CC33"); } catch (Exception) { refused = true; }
+            check(refused && File.ReadAllLines(list).Length == 2, "ersetztes Paket nicht abgelehnt");
+            KnownDigest(list, "v3-F5.zip", "DD44", false);
+            check(File.ReadAllLines(list).Length == 2, "reine Prüfung hat eingetragen");
+            File.WriteAllText(list, File.ReadAllText(list).TrimEnd()); // Handbearbeitung: kein Zeilenende am Schluss
+            KnownDigest(list, "v3-F5.zip", "DD44");
+            refused = false;
+            try { KnownDigest(list, "v2-F5.zip", "EE55", false); } catch (Exception) { refused = true; }
+            check(refused && File.ReadAllLines(list).Length == 3, "Einträge nach Handbearbeitung zusammengeklebt");
+        }
+        finally { File.Delete(list); }
+
+        check(IsEffectFile(@"x\Shaders\Bloom.FX") && IsEffectFile("lut.cube") && IsEffectFile("a.fxh")
+            && !IsEffectFile("evil.dll") && !IsEffectFile("run.bat") && !IsEffectFile("dummy"), "Dateityp im Effektpaket falsch beurteilt");
+
+        string apps = @"D:\SteamLibrary\steamapps";
+        check(SteamGameDir(apps, "Cyberpunk 2077") == apps + @"\common\Cyberpunk 2077" && SteamGameDir(apps, @"..\..\Windows") == null
+            && SteamGameDir(apps, @"C:\Windows") == null && SteamGameDir(apps, "..") == null && SteamGameDir(apps, "a/b") == null, "installdir nicht geprüft");
+
+        var old = new Regex(@"^(\s*)([^;#\[=\s][^=]*?)(\s*=\s*)(.*?)(\s*)$");
+        foreach (string l in new[] { "Key=Value", "  Key = Value  ", "Frame Gen = auto ; x", "a=", "a =  ", "; kommentar = x", "[Sektion]", "x=y=z", "k=\tv\t", "=v", " k  =v w ", "k" })
+        {
+            Match a = old.Match(l), b = IniKey.Match(l);
+            check(a.Success == b.Success && Enumerable.Range(1, 5).All(g => a.Groups[g].Value == b.Groups[g].Value), "INI-Zeile anders gelesen: " + l);
+        }
+        var sw = Stopwatch.StartNew();
+        IniKey.Match("a" + new string(' ', 40000) + "b");
+        IniKey.Match("a=b" + new string(' ', 40000) + "c");
+        check(sw.ElapsedMilliseconds < 500, "lange INI-Zeile braucht " + sw.ElapsedMilliseconds + " ms");
+    }
+
+    // installdir aus einem appmanifest: nur ein Ordnername direkt unter steamapps\common, kein absoluter Pfad und kein ..\ (sonst null)
+    static string SteamGameDir(string steamapps, string installdir)
+    {
+        if (installdir.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || installdir.Trim('.', ' ') == "") return null;
+        return Path.Combine(steamapps, "common", installdir);
+    }
+
     // links = false: Unterordner, die Links sind (Junction, Symlink), auslassen. Für alles, was danach Dateien ersetzt oder verschiebt.
     static IEnumerable<string> Walk(string dir, string pattern, int maxDepth = int.MaxValue, bool links = true)
     {
@@ -279,8 +327,8 @@ static partial class Core
                 try { text = File.ReadAllText(acf); }
                 catch (IOException) { continue; } // gesperrte oder kaputte Datei: die übrigen Spiele trotzdem finden
                 var dir = Regex.Match(text, "\"installdir\"\\s+\"([^\"]+)\"");
-                string game = Path.Combine(steamapps, "common", dir.Groups[1].Value);
-                if (!dir.Success || !Directory.Exists(game)) continue;
+                string game = dir.Success ? SteamGameDir(steamapps, dir.Groups[1].Value) : null;
+                if (game == null || !Directory.Exists(game)) continue;
                 string exeDir = GameExeDir(game);
                 if (exeDir != null) found.Add(exeDir);
             }
@@ -641,7 +689,8 @@ static partial class Core
 
     // ---------- INI ----------
 
-    static readonly Regex IniKey = new Regex(@"^(\s*)([^;#\[=\s][^=]*?)(\s*=\s*)(.*?)(\s*)$");
+    // Gruppen: Einzug, Schlüssel, „ = “, Wert, Leerraum am Ende. Gierig statt faul: die faulen Teile vor \s* liefen bei langen Leerzeichenfolgen quadratisch.
+    static readonly Regex IniKey = new Regex(@"^(\s*)([^;#\[=\s](?:[^=]*[^=\s])?)(\s*=\s*)((?:.*\S)?)(\s*)$");
     static readonly Regex IniSection = new Regex(@"^\s*\[([^\]]+)\]\s*$");
 
     static List<KeyValuePair<string, IniEntry>> ReadIni(string text)
@@ -1117,7 +1166,7 @@ static partial class Core
     }
 
     // Was die App in Home anlegt; dazu Paket-Cache (Muster von F5), *.part und alte Setups von DLSS Unlocked
-    static readonly string[] HomeFiles = { "state.json.tmp", "state.json.bak", "state.json.defekt", "notified.txt", "log.txt", "log.old.txt", "icon.ico", "OptiScaler-Hub.exe", "OptiScaler-Hub.exe.old" };
+    static readonly string[] HomeFiles = { "state.json.tmp", "state.json.bak", "state.json.defekt", "notified.txt", "log.txt", "log.old.txt", "pakete.sha256", "icon.ico", "OptiScaler-Hub.exe", "OptiScaler-Hub.exe.old" };
     static readonly string[] HomeDirs = { "covers", "dlls", "modell", "reshade" };
 
     // Löscht nur die Einträge der App, den Ordner nur, wenn danach nichts Fremdes darin liegt. Ohne state.json nichts, falls OSHUB_HOME auf etwas anderes zeigt.
@@ -1402,6 +1451,7 @@ static partial class Core
         LegacySelfTest(check);
         BackupMoveSelfTest(check);
         LinkSelfTest(check);
+        AuditSelfTest(check);
         ModelSelfTest(check);
         SelfInstallSelfTest(check);
         Lang.SelfTest(check);
