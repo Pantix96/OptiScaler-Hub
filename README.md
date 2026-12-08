@@ -102,6 +102,10 @@ there yet.
 The checksum only tells you that the file is one of the three known versions, not who made it.
 According to F5's guide, the modified version has no valid NVIDIA signature.
 
+`nvngx_dlssnr.dll` is proprietary NVIDIA software. This project neither provides nor modifies it.
+The modified version does not come from NVIDIA, and getting or using it may violate NVIDIA's licence
+terms. Whether you use it is your decision and your risk.
+
 ### Update DLSS, FSR and XeSS files
 
 The app brings the DLSS, Streamline, XeSS, FSR and DirectStorage DLLs of one game or of all games to
@@ -273,7 +277,8 @@ repository and remain under the terms of their authors and vendors. The app's ba
 generated with ChatGPT (see `app/hintergrund.png.txt`).
 
 OptiScaler Hub is a non-commercial hobby project. It is not affiliated with, endorsed or reviewed by
-NVIDIA, AMD, Intel, Microsoft or Valve. DLSS, FSR, XeSS, DirectStorage, Steam and the other product
+the developers of OptiScaler or OptiScaler F5, ReShade, DLSS Updater or RenoDX, nor by NVIDIA, AMD,
+Intel, Microsoft or Valve. Please report problems with this app here, not to those projects. DLSS, FSR, XeSS, DirectStorage, Steam and the other product
 names are trademarks of their owners and are used here only for description.
 
 Use at your own risk: the app replaces DLLs in game folders. In games with anti-cheat this can lead
