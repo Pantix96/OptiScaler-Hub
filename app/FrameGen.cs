@@ -19,6 +19,7 @@ class FgSetting
     public string Id, Label, Default; // Id = "Sektion.Schlüssel", Default = was "auto" bedeutet
     public FgOption[] Options;        // null = Zahl im Textfeld
     public string Group;              // Überschrift im Dialog, null = Frame Generation oben ohne eigene
+    public bool Append;               // fehlt der Schlüssel, schreibt FgWrite ihn ans Ende seiner Sektion (F5 legt ihn erst beim Speichern im Overlay an)
 }
 
 class FgProbe
@@ -26,6 +27,7 @@ class FgProbe
     public string Gpu = "", Gen = ""; // Gen: RTX50, RTX40, RTX30, RTX20, AMD, Intel oder leer
     public bool GameDlssg, GameFsrFg, GameUpscaler;
     public bool OutDlssg, OutFsrFg, OutXeFg, Nukems, Arturs, MfgUnlock, NrDll;
+    public bool Nr; // Neural Rendering von F5 ist in der INI an
     public int Hz; // Bildwiederholrate des Hauptmonitors, 0 = unbekannt
     public bool DlssFgCapable { get { return Gen == "RTX50" || Gen == "RTX40"; } }
 }
@@ -131,6 +133,55 @@ static partial class Core
             new FgOption("12", Lang.T("L", "L"), Lang.T("Preset L für alle Qualitätsstufen. Braucht eine aktuelle DLSS-Version.", "Preset L for all quality levels. Needs a current DLSS version.")),
             new FgOption("13", Lang.T("M", "M"), Lang.T("Preset M für alle Qualitätsstufen. Braucht eine aktuelle DLSS-Version.", "Preset M for all quality levels. Needs a current DLSS version.")),
         } },
+        // Neural Rendering von F5: Werte und Texte nach der OptiScaler.ini und dem Overlay von F5 v0.1.42
+        new FgSetting { Id = "DlssNr.NativeDepthFinder", Label = Lang.T("Tiefe des Spiels nutzen", "Use the game's depth"), Default = "false", Group = "Neural Rendering", Options = new[]
+        {
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("Optical F5Low schätzt die Bewegung nur aus dem fertigen Bild.", "Optical F5Low estimates motion from the finished picture only.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Bessere Bewegung und Bildqualität mit Optical F5Low, dem Weg für Spiele ohne eigenes DLSS, FSR oder XeSS. Gilt nach Neustart des Spiels.", "Better motion and image quality with Optical F5Low, the route for games without their own DLSS, FSR or XeSS. Applies after a game restart.")),
+        } },
+        new FgSetting { Id = "DlssNr.DetailReuse", Label = Lang.T("Details zwischen Bildern weiterverwenden", "Reuse detail between frames"), Default = "false", Group = "Neural Rendering", Options = new[]
+        {
+            new FgOption("false", Lang.T("Aus", "Off"), Lang.T("Das Modell rechnet jedes Bild neu.", "The model runs on every frame.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Experimentell. Das Modell rechnet seltener, dazwischen wandert sein letztes Detail mit der Bewegung mit. Spart etwa die Hälfte der NR-Rechenzeit und kann Flimmern in Bewegung beruhigen; Details ziehen etwas nach. Am besten mit 1 Durchgang.", "Experimental. The model runs less often; in between, its last detail moves along with the motion. Saves about half of NR's GPU time and can calm flicker in motion; detail trails a little. Best with 1 pass.")),
+        } },
+        new FgSetting { Id = "DlssNr.DetailReuseInterval", Label = Lang.T("Modell rechnet", "Model runs"), Default = "2", Group = "Neural Rendering", Options = new[]
+        {
+            new FgOption("2", Lang.T("Jedes 2. Bild", "Every other frame"), Lang.T("Die Hälfte der Bilder rechnet das Modell.", "The model runs on half the frames.")),
+            new FgOption("3", Lang.T("Jedes 3. Bild", "Every 3rd frame"), Lang.T("Ein Drittel der Bilder: spart mehr, Details ziehen bei Bewegung mehr nach.", "A third of the frames: saves more, detail trails more in motion.")),
+        } },
+        new FgSetting { Id = "DlssNr.DetailReuseSpread", Label = Lang.T("Neue Details glätten", "Smooth the model's frames"), Default = "0", Group = "Neural Rendering", Options = new[]
+        {
+            new FgOption("0", Lang.T("Automatisch", "Automatic"), Lang.T("Bei jedem 2. Bild aus, bei jedem 3. Bild über 3 Bilder.", "Off at every other frame, over 3 frames at every 3rd frame.")),
+            new FgOption("1", Lang.T("Aus", "Off"), Lang.T("Neue Details erscheinen sofort; das Licht kann im Takt des Modells pulsieren.", "New detail appears at once; the light can pulse at the model's rate.")),
+            new FgOption("2", Lang.T("Über 2 Bilder", "Over 2 frames"), Lang.T("Neue Details blenden über 2 Bilder ein.", "New detail fades in over 2 frames.")),
+            new FgOption("3", Lang.T("Über 3 Bilder", "Over 3 frames"), Lang.T("Über 3 Bilder, nur bei jedem 3. Bild; sonst wirkt es wie 2.", "Over 3 frames, only at every 3rd frame; otherwise it acts like 2.")),
+        } },
+        new FgSetting { Id = "DlssNr.Transfer", Label = Lang.T("Upscale-Modus", "Upscale mode"), Default = "1", Group = "Neural Rendering", Append = true, Options = new[]
+        {
+            new FgOption("0", Lang.T("Classic", "Classic"), Lang.T("Vergrößert das ganze Ergebnis. Wirkt nur unter 100 % Modell-Auflösung.", "Enlarges the whole output. Only matters below 100% model resolution.")),
+            new FgOption("1", Lang.T("Matched residual", "Matched residual"), Lang.T("Standard. Vergrößert nur die Änderungen von NR: weniger Unschärfe und Farbverschiebung. Wirkt nur unter 100 % Modell-Auflösung.", "Default. Enlarges only NR's changes: less blur and colour shift. Only matters below 100% model resolution.")),
+            new FgOption("2", Lang.T("NVIDIA residual", "NVIDIA residual"), Lang.T("Nur die Änderungen, auf NVIDIAs Art. Wirkt nur unter 100 % Modell-Auflösung.", "Only the changes, NVIDIA's way. Only matters below 100% model resolution.")),
+            new FgOption("11", Lang.T("Superior Scaling", "Superior Scaling"), Lang.T("Beruhigt NR über die Zeit mit einem eigenen DLSS-Durchlauf, auch bei 100 %. Braucht DLSS über NGX, kostet etwas Leistung.", "Steadies NR over time with its own DLSS pass, also at 100%. Needs DLSS through NGX and costs some performance.")),
+        } },
+        new FgSetting { Id = "DlssNr.SuperiorScalingPreset", Label = Lang.T("DLSS für Superior Scaling", "DLSS for Superior Scaling"), Default = "1", Group = "Neural Rendering", Append = true, Options = new[]
+        {
+            new FgOption("1", Lang.T("CNN", "CNN"), Lang.T("Standard und Empfehlung von F5.", "Default and F5's recommendation.")),
+            new FgOption("11", Lang.T("Transformer", "Transformer"), Lang.T("DLSS-Preset K. Kostet mehr Leistung.", "DLSS preset K. Costs more performance.")),
+            new FgOption("0", Lang.T("Ohne DLSS", "No DLSS"), Lang.T("Nur die Skalierung, ohne Beruhigung über die Zeit.", "Scaling only, without steadying over time.")),
+        } },
+        new FgSetting { Id = "DlssNr.Passes", Label = Lang.T("Durchgänge", "Passes"), Default = "1", Group = "Neural Rendering", Options = new[]
+        {
+            new FgOption("1", Lang.T("1", "1"), Lang.T("Normal.", "Normal.")),
+            new FgOption("2", Lang.T("2", "2"), Lang.T("Stärkerer Effekt, kostet doppelt so viel Rechenzeit.", "Stronger effect, costs twice the GPU time.")),
+            new FgOption("3", Lang.T("3", "3"), Lang.T("Noch stärker, kostet dreimal so viel Rechenzeit.", "Stronger still, costs three times the GPU time.")),
+        } },
+        new FgSetting { Id = "DlssNr.WorkingScale", Label = Lang.T("Modell-Auflösung", "Model resolution"), Default = "1.0", Group = "Neural Rendering", Options = new[]
+        {
+            new FgOption("0.5", Lang.T("50 %", "50%"), Lang.T("Ein Viertel der Rechenzeit, weniger feine Details.", "A quarter of the GPU time, less fine detail.")),
+            new FgOption("0.75", Lang.T("75 %", "75%"), Lang.T("Gut die Hälfte der Rechenzeit.", "A little over half the GPU time.")),
+            new FgOption("1.0", Lang.T("100 %", "100%"), Lang.T("Standard. Das Modell rechnet in voller Größe.", "Default. The model works at full size.")),
+            new FgOption("1.5", Lang.T("150 %", "150%"), Lang.T("Supersampling über der Bildgröße: mehr als doppelte Rechenzeit. Nur DirectX 12 und Vulkan.", "Supersampling above the frame size: more than twice the GPU time. DirectX 12 and Vulkan only.")),
+        } },
         // Werte sind Windows-Tastencodes (Virtual-Key), wie in der INI beschrieben
         new FgSetting { Id = "Menu.ShortcutKey", Label = Lang.T("Taste für das OptiScaler-Overlay", "Key for the OptiScaler overlay"), Default = "0x2D", Group = Lang.T("Overlay", "Overlay"), Options = new[]
         {
@@ -189,24 +240,48 @@ static partial class Core
     }
 
     // Schreibt nur die genannten Schlüssel, je in ihrer Sektion; Kommentare und alles andere bleiben Byte für Byte.
+    // Fehlt ein Schlüssel mit Append, kommt er hinter den letzten Schlüssel seiner Sektion, sonst ist das ein Fehler.
     public static void FgWrite(string ini, Dictionary<string, string> values)
     {
+        if (values.Values.Any(v => v.IndexOfAny(new[] { '\r', '\n' }) >= 0)) throw new ArgumentException(Lang.T("Ein Wert enthält einen Zeilenumbruch.", "A value contains a line break."));
         var wanted = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
-        string[] lines = Regex.Split(Latin1.GetString(File.ReadAllBytes(ini)), "(?<=\n)");
+        var lines = Regex.Split(Latin1.GetString(File.ReadAllBytes(ini)), "(?<=\n)").ToList();
+        var last = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); // Sektion -> letzte Zeile mit Inhalt
         string section = "";
-        for (int i = 0; i < lines.Length; i++)
+        for (int i = 0; i < lines.Count; i++)
         {
             string body = lines[i].TrimEnd('\r', '\n');
             var s = IniSection.Match(body);
-            if (s.Success) { section = s.Groups[1].Value; continue; }
+            if (s.Success) { section = s.Groups[1].Value; last[section] = i; continue; }
             var k = IniKey.Match(body);
+            if (k.Success) last[section] = i; // nur Schlüssel: Kommentare vor der nächsten Sektion gehören zu ihr
             string id = k.Success ? section + "." + k.Groups[2].Value : null, value;
             if (id == null || !wanted.TryGetValue(id, out value)) continue;
             lines[i] = k.Groups[1].Value + k.Groups[2].Value + k.Groups[3].Value + value + k.Groups[5].Value + lines[i].Substring(body.Length);
             wanted.Remove(id);
         }
+        string nl = lines.Any(l => l.EndsWith("\r\n")) ? "\r\n" : "\n";
+        foreach (var kv in wanted.ToList())
+        {
+            var set = FgSettings.FirstOrDefault(x => x.Append && x.Id.Equals(kv.Key, StringComparison.OrdinalIgnoreCase));
+            int dot = set == null ? -1 : set.Id.IndexOf('.'), at;
+            if (dot < 1 || !last.TryGetValue(set.Id.Substring(0, dot), out at)) continue;
+            if (!lines[at].EndsWith("\n")) lines[at] += nl; // Sektion endet in der letzten Zeile ohne Umbruch
+            lines.Insert(at + 1, set.Id.Substring(dot + 1) + "=" + kv.Value + nl); // Schreibweise aus der Liste, nicht vom Aufrufer
+            foreach (var k in last.Keys.ToList()) if (last[k] > at) last[k]++;
+            last[set.Id.Substring(0, dot)] = at + 1;
+            wanted.Remove(kv.Key);
+        }
         if (wanted.Count > 0) throw new Exception(Lang.T("{0} fehlt in der OptiScaler.ini.", "{0} is missing in OptiScaler.ini.", string.Join(", ", wanted.Keys)));
         File.WriteAllBytes(ini, Latin1.GetBytes(string.Concat(lines)));
+    }
+
+    // Gleicher Wert, auch als Zahl: das Overlay schreibt 1.000000, wo die App 1.0 anbietet
+    public static bool FgSame(string a, string b)
+    {
+        double x, y;
+        return string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase)
+            || (double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out x) && double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out y) && x == y);
     }
 
     public static FgProbe FgProbeGame(string dir, Dictionary<string, string> ini)
@@ -231,6 +306,8 @@ static partial class Core
         p.Arturs = has("dlss-enabler-headless.dll");
         p.MfgUnlock = FgMfgUnlock(ini);
         p.NrDll = has("nvngx_dlssnr.dll"); // laut INI neben OptiScaler oder der exe
+        string nr;
+        p.Nr = ini.TryGetValue("DlssNr.Enabled", out nr) && nr.Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
         p.Hz = RefreshRate();
         return p;
     }
@@ -326,6 +403,7 @@ static partial class Core
             t.Values["FrameGen.FGOutput"] = "nofg";
             t.Reasons.Add(Lang.T("Das Spiel hat eigenes DLSS-FG und {0} kann es. Schalte es im Spiel ein: beste Bildqualität und Latenz. OptiScaler-FG bleibt aus.",
                 "The game has its own DLSS-FG and {0} supports it. Turn it on in the game: best image quality and latency. OptiScaler FG stays off.", gpu));
+            FgNrTip(t, p);
             FgFpsTip(t, p);
             return t;
         }
@@ -373,8 +451,23 @@ static partial class Core
             t.Values["XeFG.InterpolationCount"] = "1";
             t.Reasons.Add(Lang.T("Ausgabe XeSS-FG mit Faktor 2X: läuft auf {0}.", "Output XeSS-FG with factor 2X: runs on {0}.", gpu));
         }
+        FgNrTip(t, p);
         FgFpsTip(t, p);
         return t;
+    }
+
+    // Neural Rendering: nur sichere Werte. Reuse und Superior Scaling bleiben eigene Wahl, sie wirken je nach Spiel anders.
+    static void FgNrTip(FgTip t, FgProbe p)
+    {
+        if (!p.Nr) return;
+        t.Values["DlssNr.Passes"] = "1";
+        string text = Lang.T("Neural Rendering: 1 Durchgang, 2 und 3 kosten doppelt und dreifach.", "Neural Rendering: 1 pass, 2 and 3 cost twice and three times as much.");
+        if (!p.GameUpscaler)
+        {
+            t.Values["DlssNr.NativeDepthFinder"] = "true";
+            text += Lang.T(" Tiefe des Spiels an: ohne DLSS/FSR/XeSS als Datei braucht NR meist Optical F5Low, und dort verbessert die Tiefe die Bewegung.", " Game's depth on: without DLSS/FSR/XeSS as a file, NR usually needs Optical F5Low, where the depth improves the motion.");
+        }
+        t.Reasons.Add(text + Lang.T(" Flimmert es in Bewegung, „Details zwischen Bildern weiterverwenden“ probieren.", " If it flickers in motion, try “Reuse detail between frames”."));
     }
 
     static void FgFpsTip(FgTip t, FgProbe p)

@@ -56,7 +56,7 @@ file holds it in lower case).
 You choose the graphics API (DX12, DX11 or Vulkan) and the name of the proxy DLL under which the
 game loads OptiScaler. On an update the app keeps the values you changed yourself in
 `OptiScaler.ini`. "Install previous version" takes you back to an older release (from the last 10)
-if a new one causes problems. Frame Generation is set on the game page, tab OptiScaler; the app
+if a new one causes problems. Frame Generation and the F5 Neural Rendering options are set on the game page, tab OptiScaler; the app
 shows the detected values there together with a recommendation.
 
 The app never deletes, moves or copies a file through a folder link (junction or symlink) inside a

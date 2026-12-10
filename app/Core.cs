@@ -1359,6 +1359,36 @@ static partial class Core
         check(fg["FrameGen.FGOutput"] == "dlssg" && fg["FrameGen.FGNvngxReplacement"] == "Arturs" && fg["DLSSG.InterpolationCount"] == "2", "FG-Tipp: Arturs auf RTX 30 falsch");
         fg = FgRecommend(new FgProbe { Gen = "AMD", GameFsrFg = true, OutFsrFg = true }).Values;
         check(fg["FrameGen.Enabled"] == "true" && fg["FrameGen.FGInput"] == "fsrfg" && fg["FrameGen.FGOutput"] == "fsrfg", "FG-Tipp: AMD mit FSR-FG falsch");
+        fg = FgRecommend(new FgProbe { Nr = true }).Values;
+        check(fg["DlssNr.Passes"] == "1" && fg["DlssNr.NativeDepthFinder"] == "true" && !fg.ContainsKey("DlssNr.DetailReuse") && !fg.ContainsKey("DlssNr.Transfer"), "NR-Tipp ohne Upscaler falsch");
+        check(!FgRecommend(new FgProbe { Nr = true, GameUpscaler = true }).Values.ContainsKey("DlssNr.NativeDepthFinder")
+            && !FgRecommend(new FgProbe()).Values.ContainsKey("DlssNr.Passes"), "NR-Tipp mit Upscaler oder ohne F5 falsch");
+        check(FgSame("1.0", "1.000000") && FgSame("auto", "AUTO") && !FgSame("1", "11") && !FgSame("", "0"), "FgSame falsch");
+        string fgDir = Path.Combine(Path.GetTempPath(), "oshub-selftest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(fgDir);
+        try
+        {
+            string fgIni = Path.Combine(fgDir, "OptiScaler.ini");
+            File.WriteAllText(fgIni, "[DlssNr]\r\nEnabled=true\r\nPasses = auto\r\n\r\n; Log\r\n[Log]\r\nLogLevel=2");
+            FgWrite(fgIni, new Dictionary<string, string> { { "DlssNr.Passes", "2" }, { "DlssNr.Transfer", "11" }, { "DlssNr.SuperiorScalingPreset", "1" } });
+            check(File.ReadAllText(fgIni) == "[DlssNr]\r\nEnabled=true\r\nPasses = 2\r\nTransfer=11\r\nSuperiorScalingPreset=1\r\n\r\n; Log\r\n[Log]\r\nLogLevel=2", "FgWrite: Anhängen in der Sektion falsch");
+            File.WriteAllText(fgIni, "[Log]\nLogLevel=2\n[DlssNr]\nEnabled=true");
+            FgWrite(fgIni, new Dictionary<string, string> { { "DlssNr.Transfer", "11" } });
+            check(File.ReadAllText(fgIni) == "[Log]\nLogLevel=2\n[DlssNr]\nEnabled=true\nTransfer=11\n", "FgWrite: Anhängen am Dateiende falsch");
+            bool threw = false;
+            try { FgWrite(fgIni, new Dictionary<string, string> { { "DlssNr.Style", "1" } }); } catch (Exception) { threw = true; }
+            check(threw && !File.ReadAllText(fgIni).Contains("Style"), "FgWrite: fremder fehlender Schlüssel angehängt");
+            File.WriteAllText(fgIni, "[Log]\nLogLevel=2");
+            threw = false;
+            try { FgWrite(fgIni, new Dictionary<string, string> { { "DlssNr.Transfer", "11" } }); } catch (Exception) { threw = true; }
+            check(threw, "FgWrite: Schlüssel ohne Sektion angehängt");
+            File.WriteAllText(fgIni, "[DlssNr]\nEnabled=true");
+            FgWrite(fgIni, new Dictionary<string, string> { { "dlssnr.transfer", "2" } });
+            threw = false;
+            try { FgWrite(fgIni, new Dictionary<string, string> { { "DlssNr.Enabled", "true\n[Log]" } }); } catch (ArgumentException) { threw = true; }
+            check(threw && File.ReadAllText(fgIni) == "[DlssNr]\nEnabled=true\nTransfer=2\n", "FgWrite: Schreibweise oder Zeilenumbruch im Wert falsch");
+        }
+        finally { Directory.Delete(fgDir, true); }
         check(GpuGen("NVIDIA GeForce RTX 4090") == "RTX40" && GpuGen("NVIDIA GeForce RTX 5070 Ti") == "RTX50" && GpuGen("NVIDIA GeForce RTX 3060 Laptop GPU") == "RTX30"
             && GpuGen("NVIDIA GeForce RTX 2080 SUPER") == "RTX20", "GeForce-Generation nicht erkannt");
         check(new[] { "Quadro RTX 5000", "NVIDIA RTX 5000 Ada Generation", "NVIDIA RTX A4000", "NVIDIA RTX PRO 6000 Blackwell Workstation Edition" }.All(g => GpuGen(g) == ""),

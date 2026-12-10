@@ -100,7 +100,8 @@ partial class MainView
         });
 
         // Je Einstellung eine Reihe Auswahlknöpfe; nur was in dieser INI-Version vorkommt
-        var present = Core.FgSettings.Where(s => values.ContainsKey(s.Id)).ToList();
+        // Append-Schlüssel auch ohne Eintrag, solange ihre Sektion da ist: F5 legt sie erst beim Speichern im Overlay an
+        var present = Core.FgSettings.Where(s => values.ContainsKey(s.Id) || (s.Append && values.Keys.Any(k => k.StartsWith(s.Id.Substring(0, s.Id.IndexOf('.') + 1), StringComparison.OrdinalIgnoreCase)))).ToList();
         var current = new Dictionary<string, string>();
         var initial = new Dictionary<string, string>();
         var blocks = new Dictionary<string, FrameworkElement>();
@@ -110,7 +111,7 @@ partial class MainView
         Action refresh = () => { };
         foreach (var set in present)
         {
-            string id = set.Id, v = values[id].Trim();
+            string id = set.Id, v = values.ContainsKey(id) ? values[id].Trim() : "auto";
             if (v.Equals("auto", StringComparison.OrdinalIgnoreCase)) v = set.Default;
             var block = new StackPanel();
             block.Children.Add(new TextBlock { Text = set.Label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 8) });
@@ -130,7 +131,7 @@ partial class MainView
             {
                 string tv;
                 tip.Values.TryGetValue(id, out tv);
-                var match = set.Options.FirstOrDefault(o => o.Value.Equals(v, StringComparison.OrdinalIgnoreCase));
+                var match = set.Options.FirstOrDefault(o => Core.FgSame(o.Value, v));
                 if (match != null) v = match.Value; // ein unbekannter Wert bleibt stehen, bis man etwas anderes wählt
                 var wrap = new WrapPanel();
                 radios[id] = new List<RadioButton>();
@@ -154,11 +155,12 @@ partial class MainView
             blocks[id] = block;
         }
         var settings = new StackPanel();
+        var headings = new Dictionary<string, TextBlock>(); // Gruppe -> Überschrift, verschwindet mit ihrem letzten sichtbaren Block
         string heading = null;
         foreach (var set in present)
         {
-            if (set.Group != heading && (heading = set.Group) != null)
-                settings.Children.Add(new TextBlock { Text = heading, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 0) });
+            if (set.Group != heading && (heading = set.Group) != null && !headings.ContainsKey(heading))
+                settings.Children.Add(headings[heading] = new TextBlock { Text = heading, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 0) });
             settings.Children.Add(blocks[set.Id]);
         }
         panel.Children.Add(settings);
@@ -186,12 +188,18 @@ partial class MainView
                 { "DLSSG.AmpereMfgUnlock", probe.Gen == "RTX30" || probe.Gen == "RTX20" || probe.Gen == "" || initial.ContainsKey("DLSSG.AmpereMfgUnlock") && initial["DLSSG.AmpereMfgUnlock"] == "true" },
                 { "DLSSG.InterpolationCount", output == "dlssg" || input == "dlssg" || input == "nvngxfg" },
                 { "XeFG.InterpolationCount", output == "xefg" },
+                { "DlssNr.DetailReuseInterval", get("DlssNr.Enabled") == "true" && get("DlssNr.DetailReuse") == "true" },
+                { "DlssNr.DetailReuseSpread", get("DlssNr.Enabled") == "true" && get("DlssNr.DetailReuse") == "true" },
+                { "DlssNr.SuperiorScalingPreset", get("DlssNr.Enabled") == "true" && get("DlssNr.Transfer") == "11" },
             };
+            // die übrigen NR-Einstellungen nur, solange Neural Rendering an ist
+            foreach (var set in present)
+                if (set.Group == "Neural Rendering" && !shown.ContainsKey(set.Id)) shown[set.Id] = get("DlssNr.Enabled") == "true";
             foreach (var set in present)
             {
                 bool show;
                 blocks[set.Id].Visibility = !shown.TryGetValue(set.Id, out show) || show ? Visibility.Visible : Visibility.Collapsed;
-                var o = set.Options == null ? null : set.Options.FirstOrDefault(x => x.Value.Equals(current[set.Id], StringComparison.OrdinalIgnoreCase));
+                var o = set.Options == null ? null : set.Options.FirstOrDefault(x => Core.FgSame(x.Value, current[set.Id]));
                 string warn = Core.FgWarning(probe, set.Id, current[set.Id], get("FrameGen.FGNvngxReplacement"));
                 if (set.Id == "FrameGen.Enabled" && get(set.Id) == "true" && (input == "nofg" || output == "nofg"))
                     warn = Lang.T("Quelle und Ausgabe wählen, sonst erzeugt OptiScaler keine Zwischenbilder.", "Choose a source and an output, otherwise OptiScaler will not generate any frames in between.");
@@ -199,8 +207,10 @@ partial class MainView
                     + (warn != null ? Lang.T("\nAchtung: ", "\nWarning: ") + warn : "");
                 hints[set.Id].Foreground = warn != null ? amber : muted;
             }
+            foreach (var h in headings)
+                h.Value.Visibility = present.Any(x => x.Group == h.Key && blocks[x.Id].Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
             // Werte, die in dieser INI fehlen, kann der Knopf ohnehin nicht setzen
-            bool active = tip.Values.All(kv => !current.ContainsKey(kv.Key) || string.Equals(current[kv.Key], kv.Value, StringComparison.OrdinalIgnoreCase)
+            bool active = tip.Values.All(kv => !current.ContainsKey(kv.Key) || Core.FgSame(current[kv.Key], kv.Value)
                 || (boxes.ContainsKey(kv.Key) && !noLimit(kv.Key)));
             apply.IsEnabled = !active;
             apply.Content = active ? Lang.T("Tipp ist eingestellt", "Recommended is set") : Lang.T("Tipp übernehmen", "Use recommended");
