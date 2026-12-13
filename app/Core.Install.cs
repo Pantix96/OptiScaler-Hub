@@ -32,7 +32,13 @@ static partial class Core
     static string KnownDigestsFile { get { return Path.Combine(Home, "pakete.sha256"); } }
 
     // record = false: nur prüfen (vor dem Download), true: unbekanntes Paket eintragen (nach der Prüfung des Downloads)
+    static readonly object DigestLock = new object(); // Paket und Modell-Datei können zugleich laden: sonst geht eine Zeile verloren
     static void KnownDigest(string file, string name, string sha, bool record = true)
+    {
+        lock (DigestLock) KnownDigestLocked(file, name, sha, record);
+    }
+
+    static void KnownDigestLocked(string file, string name, string sha, bool record)
     {
         var lines = File.Exists(file) ? File.ReadAllLines(file) : new string[0];
         foreach (string l in lines)
@@ -119,9 +125,10 @@ static partial class Core
             }
         }
         KnownDigest(KnownDigestsFile, latest.Name, latest.Sha256);
-        // Unbrauchbares Paket hier abweisen, bevor irgendein Spiel angefasst wird
-        using (var z = ZipFile.OpenRead(file))
-            if (z.GetEntry("OptiScaler.dll") == null) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.dll. Nichts installiert.", "The package contains no OptiScaler.dll. Nothing installed."));
+        // Unbrauchbares Paket hier abweisen, bevor irgendein Spiel angefasst wird; Modell-ZIPs prüft AdoptZip
+        if (latest.Source == F5)
+            using (var z = ZipFile.OpenRead(file))
+                if (z.GetEntry("OptiScaler.dll") == null) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.dll. Nichts installiert.", "The package contains no OptiScaler.dll. Nothing installed."));
         foreach (string f in Directory.GetFiles(Home))
             if (latest.Source.Asset.IsMatch(Path.GetFileName(f)) && !string.Equals(f, file, StringComparison.OrdinalIgnoreCase)) File.Delete(f);
         return file;
@@ -633,7 +640,7 @@ static partial class Core
     // eine unbekannte Wurzel (0x800B0109). Das Vertrauen kommt hier aus dem Fingerabdruck.
     static string CheckReShadeSetup(string setup)
     {
-        int result = VerifyTrust(setup);
+        int result = VerifyTrust(setup, false);
         if (result == unchecked((int)0x800B0100)) return Lang.T("nicht signiert", "not signed");
         if (result == unchecked((int)0x80096010)) return Lang.T("Signatur passt nicht zum Inhalt (Datei verändert)", "Signature does not match the content (file modified)");
         if (result != 0 && result != unchecked((int)0x800B0109)) return Lang.T("Signatur ungültig (Code 0x{0})", "Signature invalid (code 0x{0})", result.ToString("X8"));

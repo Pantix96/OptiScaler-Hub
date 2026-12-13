@@ -10,11 +10,11 @@ $g2 = "$env:TEMP\dlreg-dlss"
 $g3 = "$env:TEMP\dlreg-dll"
 $g4 = "$env:TEMP\dlreg-f5b"
 $g5 = "$env:TEMP\dlreg-fremd"
+$g6 = "$env:TEMP\dlreg-rtx50"
 $model = "$cache\modell\310.9.16\nvngx_dlssnr.dll"   # Vorrat der Fassung 310.9.16 (276 MB), bleibt zwischen Läufen
 $modelSha = 'CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED'
-# Die App lädt keine Modell-Datei: die Fälle 4 und 4b stützen sich auf 310.9.16 aus früheren Läufen (auch im alten Pfad, die App zieht sie um)
-$haveModel = (Test-Path $model) -or (Test-Path "$cache\modell\nvngx_dlssnr.dll")
-$env:OSHUB_GPU = 'RTX40'   # RTX 40: 310.8-mod, ersatzweise 310.9.16
+# Die App lädt die Modell-Datei aus rhi-repo (310.9.16 192 MB, NVIDIA-Original 185 MB), danach liegt sie im Vorrat und bleibt zwischen Läufen
+$env:OSHUB_GPU = 'RTX40'   # RTX 40: 310.9.16, ersatzweise 310.8-mod
 function Check($c, $m) { if (-not $c) { throw "FAIL: $m" }; "ok: $m" }
 function Ver($f) { if (Test-Path -LiteralPath $f) { [Diagnostics.FileVersionInfo]::GetVersionInfo($f).FileVersion } else { '' } }
 function Run([string[]]$a) { $o = & $exe @a | Out-String; $script:code = $LASTEXITCODE; $o.Trim() }
@@ -28,7 +28,7 @@ function Ini($file, $section, $key) {
 
 $env:OSHUB_HOME = $cache
 New-Item -ItemType Directory $cache -Force | Out-Null
-foreach ($g in $g1, $g2, $g3, $g4, $g5) {
+foreach ($g in $g1, $g2, $g3, $g4, $g5, $g6) {
   Get-Process | Where-Object { $_.Path -like "$g\*" } | Stop-Process -Force
   if (Test-Path $g) { Remove-Item -LiteralPath $g -Recurse -Force }
   New-Item -ItemType Directory $g | Out-Null
@@ -80,16 +80,19 @@ Check ((Get-Content "$($alt[0].FullName)\unins000.exe") -eq 'MZ dummy' -and (Tes
 $fg = Run '--fg', $g2, 'DLSSG.InterpolationCount=2', 'XeFG.InterpolationCount=3'
 Check ($code -eq 0 -and $fg -match 'Tipp ') 'Frame-Generation-Empfehlung ausgegeben'
 Check ((Ini "$g2\OptiScaler.ini" 'DLSSG' 'InterpolationCount') -eq '2' -and (Ini "$g2\OptiScaler.ini" 'XeFG' 'InterpolationCount') -eq '3') 'FG-Werte je Sektion geschrieben'
-if ($haveModel) {
-  # Ersatz 310.9.16 aus dem Vorrat, der alte Vorratspfad ist danach umgezogen
-  Check ((Test-Path $model) -and -not (Test-Path "$cache\modell\nvngx_dlssnr.dll") -and (Get-FileHash -LiteralPath "$g2\nvngx_dlssnr.dll").Hash -eq $modelSha) 'Modell-Datei 310.9.16 eingesetzt, Vorrat umgezogen'
+# 310.9.16 aus rhi-repo oder aus dem Vorrat früherer Läufe; ein alter Vorratspfad ist danach umgezogen
+Check ((Test-Path $model) -and -not (Test-Path "$cache\modell\nvngx_dlssnr.dll") -and (Get-FileHash -LiteralPath "$g2\nvngx_dlssnr.dll").Hash -eq $modelSha) 'Modell-Datei 310.9.16 eingesetzt'
+Check (@(Get-ChildItem $cache -Filter 'nvngx_dlssnr_*.zip*').Count -eq 0) 'Modell-ZIP nach dem Laden gelöscht'
 
-  '--- 4b: F5 in einem leeren Ordner bekommt die Modell-Datei aus dem Vorrat'
-  $u = Run '--update', $g4, 'f5', 'DX12'; Check ($code -eq 0 -and $u -match 'Modell-Datei nvngx_dlssnr.dll eingesetzt') "F5 mit Modell-Datei: $u"
-  Check ((Get-FileHash -LiteralPath "$g4\nvngx_dlssnr.dll").Hash -eq $modelSha -and (Get-Content "$g4\.optiscaler-f5.manifest") -contains 'file=nvngx_dlssnr.dll') 'Modell-Datei geprüft und in der Dateiliste'
-} else {
-  Check (-not (Test-Path "$g2\nvngx_dlssnr.dll")) 'ohne Vorrat keine Modell-Datei (4b übersprungen: keine 310.9.16 im Cache)'
-}
+'--- 4b: F5 in einem leeren Ordner bekommt die Modell-Datei aus dem Vorrat'
+$u = Run '--update', $g4, 'f5', 'DX12'; Check ($code -eq 0 -and $u -match 'Modell-Datei nvngx_dlssnr.dll eingesetzt') "F5 mit Modell-Datei: $u"
+Check ((Get-FileHash -LiteralPath "$g4\nvngx_dlssnr.dll").Hash -eq $modelSha -and (Get-Content "$g4\.optiscaler-f5.manifest") -contains 'file=nvngx_dlssnr.dll') 'Modell-Datei geprüft und in der Dateiliste'
+
+'--- 4e: RTX 50 bekommt das NVIDIA-Original aus rhi-repo'
+$env:OSHUB_GPU = 'RTX50'
+$u = Run '--update', $g6, 'f5', 'DX12'; Check ($code -eq 0 -and $u -match 'NVIDIA-Original 310.9.16') "F5 auf RTX 50: $u"
+Check ((Get-FileHash -LiteralPath "$g6\nvngx_dlssnr.dll").Hash -eq '2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F' -and (Get-AuthenticodeSignature "$g6\nvngx_dlssnr.dll").Status -eq 'Valid') 'NVIDIA-Original signiert eingesetzt'
+$env:OSHUB_GPU = 'RTX40'
 
 '--- 4c: fremde OptiScaler-Installation von Hand (OptiScaler.asi, Setup-Skript-Reste) entfernen; spieleigene DLLs bleiben'
 Copy-Item "$g1\winmm.dll" "$g5\OptiScaler.asi"; Copy-Item "$env:WINDIR\System32\dbghelp.dll" "$g5\dbghelp.dll"

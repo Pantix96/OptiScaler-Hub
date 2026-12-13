@@ -127,7 +127,6 @@ static partial class Core
     public static string DlssnrMissing { get { return Lang.T("nvngx_dlssnr.dll fehlt", "nvngx_dlssnr.dll is missing"); } }
     public static string IniCheck { get { return Lang.T("bitte prüfen (Änderungen des letzten Updates)", "please check (what's new in the last update)"); } }
     public static readonly string DlssnrGuide = F5.Url + "/blob/main/INSTALL-DLSSNR.md";
-    public const string RenoDxDiscord = "https://discord.com/invite/renodx"; // dort teilt die Community die Modell-Datei; die App lädt sie nicht
     public static readonly string[] Apis = { "DX12", "DX11", "Vulkan" };
     const string Manifest = ".optiscaler-f5.manifest";
     // Namen, unter denen Windows bzw. das Spiel OptiScaler lädt (Liste aus dem F5-Setup-Skript).

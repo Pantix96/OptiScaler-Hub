@@ -169,12 +169,13 @@ static partial class Core
 
     // null = eingebettete Authenticode-Signatur gültig und Unterzeichner (O=) passt zur Technik, sonst der Grund.
     // Nur eingebettete Signaturen (WTD_CHOICE_FILE prüft keine Kataloge); die Herstellerdateien sind eingebettet signiert.
-    public static string CheckSignature(string file, string tech)
+    // online: Sperrlisten der ganzen Kette abfragen (ohne Antwort ungültig); für Dateien aus fremden Quellen wie der Modell-Datei
+    public static string CheckSignature(string file, string tech, bool online = false)
     {
         string signer = DllSigner(tech);
         if (signer == null) return Lang.T("unbekannte Technik {0}", "unknown technology {0}", tech);
         if (!File.Exists(file)) return Lang.T("Datei fehlt", "file is missing");
-        int result = VerifyTrust(file);
+        int result = VerifyTrust(file, online);
         if (result == unchecked((int)0x800B0100)) return Lang.T("nicht signiert", "not signed");
         if (result == unchecked((int)0x80096010)) return Lang.T("Signatur passt nicht zum Inhalt (Datei verändert)", "signature does not match the content (file changed)");
         if (result != 0) return Lang.T("Signatur ungültig (Code 0x{0})", "invalid signature (code 0x{0})", result.ToString("X8"));
@@ -187,7 +188,7 @@ static partial class Core
     }
 
     // Ergebnis von WinVerifyTrust für die eingebettete Signatur: 0 = gültig und vertrauenswürdig
-    static int VerifyTrust(string file)
+    static int VerifyTrust(string file, bool online)
     {
         var info = new WinTrustFileInfo { cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustFileInfo)), pcwszFilePath = file };
         IntPtr pInfo = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WinTrustFileInfo)));
@@ -198,10 +199,11 @@ static partial class Core
             {
                 cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustData)),
                 dwUIChoice = 2,          // WTD_UI_NONE
-                fdwRevocationChecks = 0, // WTD_REVOKE_NONE
+                fdwRevocationChecks = online ? 1u : 0u, // WTD_REVOKE_WHOLECHAIN oder WTD_REVOKE_NONE
                 dwUnionChoice = 1,       // WTD_CHOICE_FILE
                 pFile = pInfo,
-                dwProvFlags = 0x10 | 0x1000 // WTD_REVOCATION_CHECK_NONE | WTD_CACHE_ONLY_URL_RETRIEVAL: keine Online-Abfrage
+                // online: WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT; sonst WTD_REVOCATION_CHECK_NONE | WTD_CACHE_ONLY_URL_RETRIEVAL: keine Online-Abfrage
+                dwProvFlags = online ? 0x80u : 0x10u | 0x1000u
             };
             var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
             return WinVerifyTrust(new IntPtr(-1), ref action, ref data); // INVALID_HANDLE_VALUE: ohne Fenster

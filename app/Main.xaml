@@ -684,12 +684,16 @@
         <Border Style="{StaticResource Card}">
           <StackPanel>
             <DockPanel>
-              <Button Tag="model-pick" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Modell-Datei wählen…" VerticalAlignment="Top"
-                      ToolTip="Eine nvngx_dlssnr.dll wählen: die App prüft die Prüfsumme und legt eine bekannte Fassung in den Vorrat" AutomationProperties.Name="Modell-Datei wählen"/>
+              <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top">
+                <Button Tag="model-fetch" Style="{StaticResource Quiet}" Content="Neueste laden"
+                        ToolTip="Neueste passende nvngx_dlssnr.dll aus rhi-repo laden, prüfen und in den Vorrat legen" AutomationProperties.Name="Neueste Modell-Datei laden"/>
+                <Button Tag="model-pick" Style="{StaticResource Quiet}" Content="Modell-Datei wählen…" Margin="0,8,0,0"
+                        ToolTip="Eine nvngx_dlssnr.dll wählen: die App prüft die Prüfsumme und legt eine bekannte Fassung in den Vorrat" AutomationProperties.Name="Modell-Datei wählen"/>
+              </StackPanel>
               <StackPanel Margin="0,0,20,0">
                 <TextBlock Text="Modell-Datei für Neural Rendering" FontSize="14" FontWeight="SemiBold"/>
                 <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Text="F5 braucht nvngx_dlssnr.dll. Die App lädt sie nicht und liefert sie nicht mit: Du bekommst sie im Discord von RenoDX. Wähle die Datei hier, die App prüft sie an der Prüfsumme. Danach kommt sie aus dem Vorrat oder aus einem anderen Spiel der Liste. Nur drei bekannte Fassungen zählen."/>
+                           Text="F5 braucht nvngx_dlssnr.dll. Die App lädt sie bei der Installation von F5 aus rhi-repo, passend zur Grafikkarte: RTX 50 das NVIDIA-Original, RTX 20, 30 und 40 die veränderte Fassung. Vor dem Übernehmen prüft sie das NVIDIA-Original an der Signatur von NVIDIA, die veränderte Fassung an einer festen Prüfsumme. Danach kommt sie aus dem Vorrat. Eine eigene Datei kannst du weiter wählen."/>
               </StackPanel>
             </DockPanel>
             <TextBlock x:Name="ModelText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12" Text="Prüfe den Vorrat …"/>
@@ -701,11 +705,11 @@
                   <TextBlock Text="Anleitung von F5"/>
                 </StackPanel>
               </Button>
-              <Button Tag="renodx-discord" Style="{StaticResource Quiet}" Margin="8,0,0,0" ToolTip="discord.com/invite/renodx im Browser öffnen: dort gibt es die Modell-Datei"
-                      AutomationProperties.Name="Discord von RenoDX">
+              <Button Tag="rhi-repo" Style="{StaticResource Quiet}" Margin="8,0,0,0" ToolTip="github.com/RankFTW/rhi-repo/releases im Browser öffnen: von dort lädt die App die Modell-Datei"
+                      AutomationProperties.Name="Quelle rhi-repo">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
-                  <TextBlock Text="Discord von RenoDX"/>
+                  <TextBlock Text="Quelle rhi-repo"/>
                 </StackPanel>
               </Button>
             </WrapPanel>

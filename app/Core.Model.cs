@@ -1,14 +1,19 @@
-// Modell-Datei für Neural Rendering (nvngx_dlssnr.dll): nur drei bekannte Fassungen, erkannt an der SHA-256. Die App lädt sie nie.
+// Modell-Datei für Neural Rendering (nvngx_dlssnr.dll): bekannte Fassungen an der SHA-256, NVIDIA-Originale auch an der Signatur.
+// Geladen wird sie aus den Releases von RankFTW/rhi-repo, nur nach dieser Prüfung.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
 
 // Eine zulässige Fassung; Size 0 = Größe unbekannt, dann zählt nur die Prüfsumme.
 class ModelVersion
 {
     public string Id, Sha, LabelDe, LabelEn, CardsDe, CardsEn;
+    public string Tag; // Release in rhi-repo, aus dem die App diese Fassung lädt; null = nicht zu laden
     public long Size;
     // Label und Cards folgen der Sprache; ohne englische Fassung gilt die deutsche (Selbsttest)
     public string Label { get { return Lang.En && LabelEn != null ? LabelEn : LabelDe; } set { LabelDe = value; } }
@@ -26,22 +31,51 @@ class Model
 static partial class Core
 {
     const string ModelName = "nvngx_dlssnr.dll";
-    // Eine neue Fassung wird nur durch einen neuen Eintrag freigegeben, nach Prüfung.
+    // Eine neue veränderte Fassung wird nur durch einen neuen Eintrag freigegeben, nach Prüfung. Neuere NVIDIA-Originale
+    // nimmt die App ohne Eintrag an, wenn die Signatur von NVIDIA gültig ist (FetchModel); sie stehen dann in SignedList.
     static readonly ModelVersion[] ModelVersions =
     {
+        new ModelVersion { Id = "310.9.16-nvidia", Label = "NVIDIA-Original 310.9.16", LabelEn = "NVIDIA original 310.9.16", Cards = "RTX 50", Sha = "2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F", Size = 266424944, Tag = "dlssnr-310.9.16-nvidia" },
         new ModelVersion { Id = "310.8-nvidia", Label = "NVIDIA-Original 310.8", LabelEn = "NVIDIA original 310.8", Cards = "RTX 50", Sha = "E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E" },
         new ModelVersion { Id = "310.8-mod", Label = "veränderte Fassung 310.8", LabelEn = "Modified version 310.8", Cards = "RTX 20, 30 und 40", CardsEn = "RTX 20, 30 and 40", Sha = "E67DEE209320CDAFE0E93E45675D7AA34323A53ACC57A72B2E40A181581C989A" },
-        new ModelVersion { Id = "310.9.16", Label = "Fassung 310.9.16", LabelEn = "Version 310.9.16", Cards = "RTX 20 bis 50, als Ersatz", CardsEn = "RTX 20 to 50, as a fallback", Sha = "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", Size = 276162560 },
+        new ModelVersion { Id = "310.9.16", Label = "veränderte Fassung 310.9.16", LabelEn = "Modified version 310.9.16", Cards = "RTX 20, 30 und 40, ersatzweise RTX 50", CardsEn = "RTX 20, 30 and 40, RTX 50 as a fallback", Sha = "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", Size = 276162560, Tag = "dlssnr-310.9.16" },
     };
     public static string ModelUnchecked { get { return Lang.T("Modell-Datei nicht geprüft", "Model file not checked"); } }
-    static string ModelHint { get { return Lang.T("Modell-Datei in den Einstellungen wählen (zu bekommen im Discord von RenoDX)", "Choose the model file in Settings (you can get it in the RenoDX Discord)"); } }
+    static string ModelHint { get { return Lang.T("Modell-Datei in den Einstellungen laden oder wählen", "Download or choose the model file in Settings"); } }
+    const string SignedList = "nvidia-signiert.txt"; // im Vorrat: „Kennung Prüfsumme Größe“ je geprüftem NVIDIA-Original ohne festen Eintrag
+    const long MaxModelSize = 1L << 30; // größer ist keine Modell-Datei (310.9.16: 276 MB); gilt auch für die ZIP vor dem Download
+    const string RejectedList = "abgelehnt.sha256"; // im Vorrat: SHA-256 von ZIPs, deren Inhalt die Prüfung nicht bestand; nicht erneut laden
+    static volatile string modelFetchFailed; // Grund, warum vor der letzten Installation nichts geladen wurde; ersetzt den Hinweis in der Meldung
+    static readonly object ModelLock = new object(); // ein Download zur Zeit: Installation und Einstellungen können zugleich laden
+    public static readonly Source Rhi = new Source { Key = "rhi", Name = "rhi-repo", Repo = "RankFTW/rhi-repo", Asset = new Regex(@"^nvngx_dlssnr_.+\.zip$", RegexOptions.IgnoreCase) };
 
     static Model PinnedModel()
     {
         var m = new Model { Dir = Path.Combine(Home, "modell"), Versions = ModelVersions };
         StrongestGpu(out m.Gpu, out m.Gen);
+        AddSigned(m);
         return m;
     }
+
+    // Geprüfte NVIDIA-Originale aus SignedList als Fassungen dazu; Kennung nur „Version-nvidia“, sie ist auch ein Ordnername
+    static void AddSigned(Model m)
+    {
+        string list = Path.Combine(m.Dir, SignedList);
+        if (!File.Exists(list)) return;
+        var add = new List<ModelVersion>();
+        foreach (string line in File.ReadAllLines(list))
+        {
+            string[] p = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            long size;
+            if (p.Length < 3 || !Regex.IsMatch(p[0], @"^\d+(\.\d+)+-nvidia$") || !Regex.IsMatch(p[1], "^[0-9A-Fa-f]{64}$") || !long.TryParse(p[2], out size)
+                || m.Versions.Concat(add).Any(v => v.Id == p[0])) continue;
+            string ver = p[0].Substring(0, p[0].Length - "-nvidia".Length);
+            add.Add(new ModelVersion { Id = p[0], Label = "NVIDIA-Original " + ver, LabelEn = "NVIDIA original " + ver, Cards = "RTX 50", Sha = p[1], Size = size });
+        }
+        m.Versions = m.Versions.Concat(add).ToArray();
+    }
+
+    static bool IsRtx(string gen) { return gen == "RTX50" || gen == "RTX40" || gen == "RTX30" || gen == "RTX20"; }
 
     static string StoreFile(Model m, ModelVersion v) { return Path.Combine(m.Dir, v.Id, ModelName); }
 
@@ -118,12 +152,13 @@ static partial class Core
         catch (Exception e) { Log("Alter Vorrat " + old + ": " + e.Message); }
     }
 
-    // Fassungen für diese Karte, beste zuerst; ohne erkannte RTX-Karte nur die zuletzt gewählte, sonst keine.
+    // Fassungen für diese Karte, neueste zuerst; ohne erkannte RTX-Karte nur die zuletzt gewählte, sonst keine.
+    // RTX 50: alle NVIDIA-Originale, ersatzweise die veränderte 310.9.16 (verhält sich dort laut F5 wie das Original).
     static ModelVersion[] Wanted(Model m)
     {
         string choice = Path.Combine(m.Dir, "gewaehlt.txt");
-        string[] ids = m.Gen == "RTX50" ? new[] { "310.8-nvidia", "310.9.16" }
-            : m.Gen == "RTX40" || m.Gen == "RTX30" || m.Gen == "RTX20" ? new[] { "310.8-mod", "310.9.16" }
+        string[] ids = m.Gen == "RTX50" ? m.Versions.Where(v => v.Id.EndsWith("-nvidia")).OrderByDescending(v => ToVersion(v.Id)).Select(v => v.Id).Concat(new[] { "310.9.16" }).ToArray()
+            : IsRtx(m.Gen) ? new[] { "310.9.16", "310.8-mod" }
             : File.Exists(choice) ? new[] { File.ReadAllText(choice).Trim() } : new string[0];
         return ids.Select(id => m.Versions.FirstOrDefault(v => v.Id == id)).Where(v => v != null).ToArray();
     }
@@ -161,7 +196,7 @@ static partial class Core
             return null;
         }
         var want = Wanted(m);
-        if (want.Length == 0) return DlssnrMissing + Lang.T(": Grafikkarte nicht erkannt, ", ": graphics card not detected, ") + ModelHint;
+        if (want.Length == 0) return DlssnrMissing + Lang.T(": Grafikkarte nicht erkannt, ", ": graphics card not detected, ") + (modelFetchFailed ?? ModelHint);
         var use = want.FirstOrDefault(v => StoreHas(m, v));
         if (use == null)
         {
@@ -176,7 +211,7 @@ static partial class Core
                 if (StoreHas(m, want[0])) break;
             }
             use = want.FirstOrDefault(v => StoreHas(m, v));
-            if (use == null) return DlssnrMissing + Lang.T(": keine passende Fassung im Vorrat oder in einem anderen Spiel, ", ": no matching version in the model store or in another game, ") + ModelHint;
+            if (use == null) return DlssnrMissing + Lang.T(": keine passende Fassung im Vorrat oder in einem anderen Spiel, ", ": no matching version in the model store or in another game, ") + (modelFetchFailed ?? ModelHint);
         }
         CopyVia(StoreFile(m, use), file);
         string done = Lang.T("Modell-Datei {0} eingesetzt ({1})", "Model file {0} installed ({1})", ModelName, use.Label);
@@ -221,6 +256,171 @@ static partial class Core
         var v = Adopt(m, file);
         File.WriteAllText(Path.Combine(m.Dir, "gewaehlt.txt"), v.Id);
         return Lang.T("{0} erkannt (für {1}) und in den Vorrat übernommen", "{0} detected (for {1}) and added to the model store", v.Label, v.Cards);
+    }
+
+    // Release in rhi-repo für diese Karte, null = keins. RTX 50: das neueste NVIDIA-Original (Tag dlssnr-<Version>-nvidia),
+    // RTX 20/30/40: die neueste veränderte Fassung mit festem Eintrag. id = Kennung der Fassung, die das Release liefern soll.
+    static Release ModelRelease(Model m, IEnumerable<Release> rels, out string id)
+    {
+        id = null;
+        var offered = rels.Where(r => r.Url != null && r.Tag != null).ToList();
+        if (m.Gen == "RTX50")
+        {
+            var best = offered.Select(r => new { r, v = Regex.Match(r.Tag, @"^dlssnr-(\d+(?:\.\d+)+)-nvidia$") }).Where(x => x.v.Success)
+                .OrderByDescending(x => ToVersion(x.v.Groups[1].Value)).FirstOrDefault();
+            if (best == null) return null;
+            id = best.v.Groups[1].Value + "-nvidia";
+            return best.r;
+        }
+        if (!IsRtx(m.Gen)) return null;
+        foreach (var v in Wanted(m).Where(v => v.Tag != null))
+        {
+            var r = offered.FirstOrDefault(x => x.Tag == v.Tag);
+            if (r != null) { id = v.Id; return r; }
+        }
+        return null;
+    }
+
+    // Holt die neueste passende Fassung in den Vorrat. Meldung für den Nutzer; wirft mit dem Grund.
+    // download: lädt das Release und liefert den Pfad zur ZIP (GetPackage prüft sie gegen die Prüfsumme von GitHub).
+    static string FetchModel(Model m, IEnumerable<Release> rels, Func<Release, string> download)
+    {
+        if (!IsRtx(m.Gen)) return Lang.T("Keine NVIDIA-RTX-Karte erkannt: die App lädt keine Modell-Datei. Bei Bedarf selbst wählen.", "No NVIDIA RTX card detected: the app downloads no model file. Choose one yourself if needed.");
+        string id;
+        Release rel = ModelRelease(m, rels, out id);
+        if (rel == null) throw new Exception(Lang.T("rhi-repo bietet keine passende Modell-Datei für {0} an.", "rhi-repo offers no matching model file for {0}.", m.Gpu));
+        var have = m.Versions.FirstOrDefault(v => v.Id == id);
+        if (have != null && StoreHas(m, have)) return Lang.T("Neueste passende Modell-Datei liegt schon im Vorrat: {0}", "The newest matching model file is already in the model store: {0}", have.Label);
+        if (rel.Size > MaxModelSize) throw new Exception(Lang.T("{0} ist zu groß für eine Modell-Datei. Nicht geladen.", "{0} is too large for a model file. Not downloaded.", rel.Name));
+        string rejected = Path.Combine(m.Dir, RejectedList);
+        // sonst lädt jede Installation dasselbe abgelehnte Paket erneut; ein ersetztes Release (andere Prüfsumme) wird wieder geprüft
+        if (!string.IsNullOrEmpty(rel.Sha256) && File.Exists(rejected) && File.ReadLines(rejected).Any(l => string.Equals(l.Trim(), rel.Sha256, StringComparison.OrdinalIgnoreCase)))
+            throw new Exception(Lang.T("{0} hat die Prüfung schon einmal nicht bestanden. Nicht erneut geladen.", "{0} already failed the check once. Not downloaded again.", rel.Name));
+        string zip = download(rel);
+        try
+        {
+            var v = AdoptZip(m, zip, id);
+            return Lang.T("{0} aus rhi-repo geladen, geprüft und in den Vorrat übernommen", "{0} downloaded from rhi-repo, checked and added to the model store", v.Label);
+        }
+        catch (InvalidDataException)
+        {
+            // nur Inhaltsfehler merken, keine Lese- oder Netzfehler
+            if (!string.IsNullOrEmpty(rel.Sha256)) File.AppendAllLines(rejected, new[] { rel.Sha256.ToLowerInvariant() });
+            throw;
+        }
+        finally
+        {
+            // die ZIP wird nicht mehr gebraucht, die geprüfte Datei liegt im Vorrat
+            try { File.Delete(zip); } catch (Exception e) { Log("Modell-ZIP nicht gelöscht: " + zip + ": " + e.Message); }
+        }
+    }
+
+    // Packt genau eine nvngx_dlssnr.dll aus und prüft sie: bekannte Prüfsumme oder, nur für id „…-nvidia“, gültige NVIDIA-Signatur
+    // mit passender Dateiversion. Erst dann über Adopt in den Vorrat. Wirft mit dem Grund; nichts Ungeprüftes bleibt liegen.
+    static ModelVersion AdoptZip(Model m, string zip, string id)
+    {
+        Directory.CreateDirectory(m.Dir);
+        // Name wie bei Adopt: Reste räumt Adopt nach einem Tag weg
+        string tmp = Path.Combine(m.Dir, ModelName + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            using (var z = ZipFile.OpenRead(zip))
+            {
+                var hits = z.Entries.Where(e => string.Equals(e.Name, ModelName, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (hits.Count != 1) throw new InvalidDataException(Lang.T("Das Paket enthält nicht genau eine {0}. Nichts übernommen.", "The package does not contain exactly one {0}. Nothing adopted.", ModelName));
+                if (hits[0].Length > MaxModelSize) throw new InvalidDataException(Lang.T("{0} im Paket ist zu groß. Nichts übernommen.", "{0} in the package is too large. Nothing adopted.", ModelName));
+                // eigener Pfad statt Name aus dem Paket: kein Ordner aus der ZIP kann den Ziel-Ordner verlassen
+                using (var input = hits[0].Open())
+                using (var output = File.Create(tmp))
+                {
+                    var buf = new byte[1 << 20];
+                    long total = 0;
+                    int n;
+                    while ((n = input.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        total += n;
+                        if (total > MaxModelSize) throw new InvalidDataException(Lang.T("{0} im Paket ist zu groß. Nichts übernommen.", "{0} in the package is too large. Nothing adopted.", ModelName));
+                        output.Write(buf, 0, n);
+                    }
+                }
+            }
+            if (KnownModel(m, tmp, true) == null)
+            {
+                if (!id.EndsWith("-nvidia")) throw new InvalidDataException(Lang.T("Prüfsumme der geladenen {0} passt zu keiner bekannten Fassung. Nichts übernommen.", "Checksum of the downloaded {0} matches no known version. Nothing adopted.", ModelName));
+                string why = CheckSignature(tmp, "DLSS", true);
+                if (why != null) throw new InvalidDataException(Lang.T("Geladene {0}: {1}. Nichts übernommen.", "Downloaded {0}: {1}. Nothing adopted.", ModelName, why));
+                // eine andere signierte NVIDIA-DLL unter diesem Namen oder eine ältere unter neuem Tag: ablehnen.
+                // 310.9.16 trägt InternalName „DLSSNR“ und FileVersion „310,9,16,0“ (Kommas), darum die Zahlenfelder
+                var info = FileVersionInfo.GetVersionInfo(tmp);
+                var fileVer = new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
+                string ver = id.Substring(0, id.Length - "-nvidia".Length);
+                if (!string.Equals(info.InternalName, "DLSSNR", StringComparison.OrdinalIgnoreCase) || fileVer != ToVersion(ver))
+                    throw new InvalidDataException(Lang.T("Geladene {0} ist laut Dateiangaben {1} {2}, erwartet DLSSNR {3}. Nichts übernommen.", "Downloaded {0} is {1} {2} according to its file details, expected DLSSNR {3}. Nothing adopted.", ModelName, info.InternalName, fileVer, ver));
+                File.AppendAllLines(Path.Combine(m.Dir, SignedList), new[] { id + " " + Sha256Of(tmp) + " " + new FileInfo(tmp).Length });
+                AddSigned(m);
+            }
+            var v = Adopt(m, tmp);
+            // sonst lädt jede Installation dasselbe Release erneut
+            if (v.Id != id) throw new InvalidDataException(Lang.T("Das Release enthält {0} statt der erwarteten Fassung; in den Vorrat übernommen, aber nicht als neueste.", "The release contains {0} instead of the expected version; added to the model store, but not as the newest.", v.Label));
+            return v;
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+    }
+
+    // Für den Knopf in den Einstellungen und vor Installationen: eine GitHub-Abfrage, ein Download nur, wenn die Fassung im Vorrat fehlt.
+    public static string FetchModel(Action<double> progress, CancellationToken cancel = default(CancellationToken))
+    {
+        // abbrechbar warten: lädt gerade der Knopf in den Einstellungen, soll Abbrechen der Installation trotzdem wirken
+        while (!Monitor.TryEnter(ModelLock, 500)) cancel.ThrowIfCancellationRequested();
+        try
+        {
+            var m = PinnedModel();
+            MoveOldStore(m);
+            if (!IsRtx(m.Gen)) return FetchModel(m, new Release[0], null);
+            // rhi-repo veröffentlicht auch andere Pakete: die neuesten 100 Releases, dazu die festen Fassungen direkt über ihren Tag
+            var rels = new List<Release>();
+            foreach (var r in GitHub<List<Dictionary<string, object>>>(Rhi.Repo + "/releases?per_page=100")
+                .Where(r => !true.Equals(r.ContainsKey("prerelease") ? r["prerelease"] : null)))
+                AddRelease(rels, r);
+            string found;
+            if (ModelRelease(m, rels, out found) == null)
+                foreach (var v in Wanted(m).Where(v => v.Tag != null && v.Id.EndsWith("-nvidia") == (m.Gen == "RTX50") && !rels.Any(r => r.Tag == v.Tag)))
+                {
+                    try { AddRelease(rels, GitHub<Dictionary<string, object>>(Rhi.Repo + "/releases/tags/" + Uri.EscapeDataString(v.Tag))); }
+                    catch (System.Net.WebException e) { Log("rhi-repo " + v.Tag + ": " + e.Message); } // 404: Release entfernt
+                }
+            return FetchModel(m, rels, r => GetPackage(r, progress, cancel));
+        }
+        finally { Monitor.Exit(ModelLock); }
+    }
+
+    // ein fremdes Release mit unlesbarem Tag (etwa eine Zahl über Int32) darf die Suche nicht abbrechen
+    static void AddRelease(List<Release> rels, Dictionary<string, object> r)
+    {
+        try { rels.Add(ParseRelease(Rhi, r)); }
+        catch (Exception e) { Log("rhi-repo: Release übersprungen: " + e.Message); }
+    }
+
+    // Vor einer F5-Installation: nur wenn einem der Ordner die Modell-Datei fehlt. null = nichts zu tun oder erledigt,
+    // sonst der Grund, warum nichts geladen wurde. Wirft nur bei Abbruch; ohne Netz greift danach der Vorrat wie bisher.
+    public static string ModelBeforeInstall(IEnumerable<string> dirs, Action<double> progress, CancellationToken cancel = default(CancellationToken))
+    {
+        if (dirs.All(d => File.Exists(Path.Combine(d, ModelName)))) return null;
+        modelFetchFailed = null;
+        try
+        {
+            string note = FetchModel(progress, cancel);
+            Log("Modell-Datei vor der Installation: " + note);
+            return null;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception e)
+        {
+            Log("Modell-Datei vor der Installation nicht geladen: " + e);
+            // steht danach in der Meldung jedes Spiels, dem die Modell-Datei fehlt
+            modelFetchFailed = Lang.T("aus rhi-repo nicht geladen: ", "not downloaded from rhi-repo: ") + e.Message.TrimEnd('.') + Lang.T("; in den Einstellungen laden oder wählen", "; download or choose it in Settings");
+            return Lang.T("Modell-Datei nicht geladen: ", "Model file not downloaded: ") + e.Message;
+        }
     }
 
     // Für die Einstellungen: je Fassung, ob sie im Vorrat liegt, dazu die erkannte Grafikkarte und was F5 bekommt.
@@ -269,8 +469,8 @@ static partial class Core
             File.WriteAllText(mf, "api=DX12\r\n");
 
             // 1. Wahl nach Grafikkarte; AMD, Intel und nicht erkannte Karten bekommen ohne eigene Wahl nichts
-            check(Want("RTX50") == "310.8-nvidia,310.9.16" && Want("RTX40") == "310.8-mod,310.9.16" && Want("RTX30") == "310.8-mod,310.9.16"
-                && Want("RTX20") == "310.8-mod,310.9.16" && Want("AMD") == "" && Want("") == "", "Wahl nach Grafikkarte");
+            check(Want("RTX50") == "310.8-nvidia,310.9.16" && Want("RTX40") == "310.9.16,310.8-mod" && Want("RTX30") == "310.9.16,310.8-mod"
+                && Want("RTX20") == "310.9.16,310.8-mod" && Want("AMD") == "" && Want("") == "", "Wahl nach Grafikkarte");
             string note = Step();
             check(note.StartsWith(DlssnrMissing) && note.Contains("Grafikkarte nicht erkannt") && !File.Exists(target), "Karte unbekannt: " + note);
             // 2. Prüfen nach der Kopie: eine falsche Datei wird abgelehnt, keine .tmp, nichts im Vorrat, keine Wahl gemerkt
@@ -389,6 +589,63 @@ static partial class Core
             try { Uninstall(gone, m); } catch (Exception) { } // ohne OptiScaler-DLL meldet sie am Ende nur „unvollständig“
             check(!File.Exists(Path.Combine(gone, ModelName)) && File.Exists(Store("310.8-mod")) && Sha256Of(Store("310.8-mod")) == V("310.8-mod").Sha,
                 "Deinstallation löscht die einzige Modell-Datei");
+            // 16. Laden aus rhi-repo, ohne Netz: Releases und Download vorgegeben; jede ZIP wird nach dem Laden gelöscht
+            DeleteTestDir(m.Dir);
+            V("310.9.16").Tag = "dlssnr-310.9.16";
+            Func<string, Release> Rel = tag => new Release { Tag = tag, Name = tag + ".zip", Url = "https://example.invalid/" + tag };
+            var rels = new[] { Rel("dlssnr-310.8.Lecram"), Rel("dlssnr-310.9.16-nvidia"), Rel("dlssnr-310.9.16"), Rel("dlssnr-310.10.2-nvidia") };
+            string fetched = null, lastZip = null;
+            Func<string[], Func<Release, string>> Dl = srcs => r =>
+            {
+                fetched = r.Tag;
+                lastZip = Path.Combine(tmp, "rhi-" + Guid.NewGuid().ToString("N") + ".zip");
+                using (var z = ZipFile.Open(lastZip, ZipArchiveMode.Create))
+                    for (int i = 0; i < srcs.Length; i++) z.CreateEntryFromFile(srcs[i], "ordner" + i + "/" + ModelName);
+                return lastZip;
+            };
+            Func<Func<string>, string> Why = f => { try { f(); return null; } catch (Exception e) { return e.Message; } };
+            m.Gen = "RTX40";
+            note = FetchModel(m, rels, Dl(new[] { old }));
+            check(fetched == "dlssnr-310.9.16" && note.Contains("geladen") && StoreHas(m, V("310.9.16")) && !File.Exists(lastZip), "RTX 40 aus rhi-repo: " + note);
+            fetched = null;
+            note = FetchModel(m, rels, Dl(new[] { old }));
+            check(fetched == null && note.Contains("schon im Vorrat"), "zweiter Abruf lädt erneut: " + note);
+            // falscher Inhalt unter dem Tag der festen Fassung, zwei DLLs in einer ZIP: abgelehnt, nichts im Vorrat, keine .tmp, ZIP gelöscht
+            File.Delete(Store("310.9.16"));
+            why = Why(() => FetchModel(m, rels, Dl(new[] { bad })));
+            check(why != null && why.Contains("keiner bekannten Fassung") && !File.Exists(Store("310.9.16")) && !File.Exists(lastZip)
+                && !Directory.GetFiles(m.Dir, "*.tmp", SearchOption.AllDirectories).Any(), "falsche Datei aus rhi-repo: " + why);
+            why = Why(() => FetchModel(m, rels, Dl(new[] { old, old })));
+            check(why != null && why.Contains("nicht genau eine") && !File.Exists(Store("310.9.16")), "zwei DLLs in der ZIP: " + why);
+            // RTX 50: das neueste NVIDIA-Original; ohne gültige Signatur abgelehnt (Textdatei: Code 0x800B0003) und nicht als signiert gemerkt
+            m.Gen = "RTX50";
+            why = Why(() => FetchModel(m, rels, Dl(new[] { bad })));
+            check(fetched == "dlssnr-310.10.2-nvidia" && why != null && why.StartsWith("Geladene " + ModelName) && !File.Exists(Path.Combine(m.Dir, SignedList))
+                && !Directory.Exists(Path.Combine(m.Dir, "310.10.2-nvidia")), "unsigniertes Original übernommen: " + why);
+            // abgelehnter Inhalt wird gemerkt und nicht erneut geladen; ein zu großes Paket wird gar nicht geladen
+            m.Gen = "RTX40";
+            rels[2].Sha256 = "AB12";
+            why = Why(() => FetchModel(m, rels, Dl(new[] { bad })));
+            fetched = null;
+            string again = Why(() => FetchModel(m, rels, Dl(new[] { old })));
+            check(why != null && again != null && again.Contains("schon einmal nicht bestanden") && fetched == null, "abgelehntes Paket erneut geladen: " + again);
+            rels[2].Sha256 = "CD34";
+            rels[2].Size = MaxModelSize + 1;
+            why = Why(() => FetchModel(m, rels, Dl(new[] { old })));
+            check(why != null && why.Contains("zu groß") && fetched == null, "zu großes Paket geladen: " + why);
+            rels[2].Sha256 = null;
+            rels[2].Size = 0;
+            // AMD, Intel, nicht erkannt: nichts laden
+            fetched = null;
+            m.Gen = "AMD";
+            note = FetchModel(m, rels, Dl(new[] { old }));
+            check(fetched == null && note.Contains("Keine NVIDIA-RTX-Karte"), "AMD lädt: " + note);
+            // gemerkte signierte Fassung: gilt für RTX 50 vor den festen; unzulässige Kennungen und doppelte Zeilen zählen nicht
+            File.WriteAllLines(Path.Combine(m.Dir, SignedList), new[] { "310.10.2-nvidia " + Sha256Of(nv) + " 9", "..\\x-nvidia " + Sha256Of(nv) + " 9",
+                "310.10.2-nvidia " + Sha256Of(mod) + " 9", "310.8-nvidia " + Sha256Of(mod) + " 9", "310.11-nvidia kaputt 9" });
+            AddSigned(m);
+            check(Want("RTX50") == "310.10.2-nvidia,310.8-nvidia,310.9.16" && m.Versions.Count(v => v.Id == "310.10.2-nvidia") == 1
+                && V("310.10.2-nvidia").Sha == Sha256Of(nv) && V("310.8-nvidia").Sha != Sha256Of(mod), "gemerkte Signaturen: " + Want("RTX50"));
         }
         finally { DeleteTestDir(tmp); }
     }

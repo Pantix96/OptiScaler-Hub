@@ -1797,6 +1797,27 @@ partial class MainView
                     }));
                 }, token));
             }
+            // Modell-Datei für F5 vorab in den Vorrat, solange der Abbrechen-Knopf noch sichtbar ist; scheitert das, meldet die Installation sie als fehlend
+            var f5Dirs = jobs.Where(j => j.Source == Core.F5).Select(j => j.Row.Dir).ToList();
+            if (f5Dirs.Count > 0)
+            {
+                progress.Value = 0;
+                Status(Lang.T("Prüfe die Modell-Datei auf rhi-repo …", "Checking the model file on rhi-repo …"));
+                int lastModel = -1;
+                string modelNote = await Task.Run(() => Core.ModelBeforeInstall(f5Dirs, f =>
+                {
+                    int pct = (int)(f * 100);
+                    if (pct == lastModel) return;
+                    lastModel = pct;
+                    win.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        progress.Value = pct;
+                        taskbar.ProgressValue = pct / 100.0;
+                        Status(Lang.T("Lade Modell-Datei: {0} %", "Downloading model file: {0} %", pct));
+                    }));
+                }, token));
+                if (modelNote != null) Status(modelNote, true);
+            }
             // ein Klick nach dem letzten Datenblock (Prüfsumme, Cache) zählt auch; Klick und Prüfung laufen beide im UI-Thread
             token.ThrowIfCancellationRequested();
             cancelButton.Visibility = Visibility.Collapsed;
@@ -2005,7 +2026,26 @@ partial class MainView
                     break;
                 case "github-f5": Process.Start(Core.F5.Url); break;
                 case "dlssnr-guide": Process.Start(Core.DlssnrGuide); break;
-                case "renodx-discord": Process.Start(Core.RenoDxDiscord); break;
+                case "rhi-repo": Process.Start(Core.Rhi.Url + "/releases"); break;
+                case "model-fetch":
+                    var fetchButton = (Button)el;
+                    fetchButton.IsEnabled = false; // Download und Prüfung dauern bei 185 MB eine Weile
+                    try
+                    {
+                        Status(Lang.T("Prüfe die Modell-Datei auf rhi-repo …", "Checking the model file on rhi-repo …"));
+                        int lastPct = -1;
+                        Status(await Task.Run(() => Core.FetchModel(f =>
+                        {
+                            int pct = (int)(f * 100);
+                            if (pct == lastPct) return;
+                            lastPct = pct;
+                            win.Dispatcher.BeginInvoke(new Action(() => Status(Lang.T("Lade Modell-Datei: {0} %", "Downloading model file: {0} %", pct))));
+                        })));
+                    }
+                    catch (Exception ex) { Status(ex.Message, true); }
+                    finally { fetchButton.IsEnabled = true; }
+                    await ShowModel();
+                    break;
                 case "lang-de":
                 case "lang-en":
                     state.lang = (string)el.Tag == "lang-en" ? "en" : "de";
@@ -2016,7 +2056,7 @@ partial class MainView
                 case "remove-all":
                     if (rows.Any(r => r.Working)) { Status(Lang.T("Installation läuft, bitte warten.", "An installation is running, please wait."), true); break; }
                     if (!Confirm(Lang.T("Alle Daten und Einträge entfernen?", "Remove all data and entries?"),
-                        Lang.T("Gelöscht werden: die Spieleliste, der Paket- und DLL-Cache, der Vorrat der Modell-Datei (eine veränderte Modell-Datei muss danach neu ausgewählt werden), ", "Deleted: the game list, the package and DLL cache, the model store (a changed model file has to be picked again afterwards), ") +
+                        Lang.T("Gelöscht werden: die Spieleliste, der Paket- und DLL-Cache, der Vorrat der Modell-Datei (mit einer NVIDIA-RTX-Karte lädt die App sie bei der nächsten F5-Installation neu, eine selbst gewählte Datei muss neu gewählt werden), ", "Deleted: the game list, the package and DLL cache, the model store (with an NVIDIA RTX card the app downloads it again at the next F5 install; a file you chose yourself has to be chosen again), ") +
                         Lang.T("die geplante Aufgabe der Windows-Meldung und die Registry-Einträge der App.\n\n", "the scheduled task for the Windows notification and the registry entries of the app.\n\n") +
                         (Core.SelfInHome(Core.Home, Core.SelfPath)
                             ? Lang.T("Es bleiben: die Spiele mit ihren Mods und Sicherungen. Diese exe liegt im Datenordner und wird mit gelöscht. Die App beendet sich danach.", "Kept: the games with their mods and backups. This exe is in the data folder and is deleted too. The app closes afterwards.")
@@ -2533,6 +2573,8 @@ static class Program
                     plan.Proxy = args.Length > 4 ? args[4] : proxy.File != null && proxy.File.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(proxy.File)
                         : Core.SuggestProxy(dir, src, plan.Api, plan.ReShadeMode, plan.ReShadeName, false);
                     string[] rs = plan.ReShadeMode == "via" || plan.ReShadeMode == "separate" ? Core.GetReShade(Console.WriteLine) : new string[2];
+                    string modelNote = Core.ModelBeforeInstall(new[] { dir }, f => { });
+                    if (modelNote != null) Console.WriteLine(modelNote);
                     Console.WriteLine(Core.Install(dir, rel, Core.GetPackage(rel, f => { }), plan, rs[0], rs[1], s.games));
                     string build = Core.SteamBuild(dir);
                     if (build != null) { s.builds[dir] = build; Core.SaveState(s); }

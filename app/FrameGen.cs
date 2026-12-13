@@ -117,7 +117,7 @@ static partial class Core
         new FgSetting { Id = "DlssNr.Enabled", Label = Lang.T("Neural Rendering (DLSS 5)", "Neural Rendering (DLSS 5)"), Default = "false", Group = Lang.T("Bildqualität", "Image quality"), Options = new[]
         {
             new FgOption("false", Lang.T("Aus", "Off"), Lang.T("Kein Neural Rendering durch OptiScaler.", "No Neural Rendering by OptiScaler.")),
-            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Erzeugt zusätzliche Details im hochskalierten Bild. Inoffiziell, braucht nvngx_dlssnr.dll (eine von drei bekannten Fassungen, siehe Einstellungen) und einen aktuellen NVIDIA-Treiber.", "Adds extra detail to the upscaled image. Unofficial, needs nvngx_dlssnr.dll (one of three known versions, see Settings) and a current NVIDIA driver.")),
+            new FgOption("true", Lang.T("Ein", "On"), Lang.T("Erzeugt zusätzliche Details im hochskalierten Bild. Inoffiziell, braucht nvngx_dlssnr.dll (lädt die App bei der Installation, siehe Einstellungen) und einen aktuellen NVIDIA-Treiber.", "Adds extra detail to the upscaled image. Unofficial, needs nvngx_dlssnr.dll (the app downloads it when installing, see Settings) and a current NVIDIA driver.")),
         } },
         new FgSetting { Id = "Upscalers.Dx12Upscaler", Label = Lang.T("Upscaler (DirectX 12)", "Upscaler (DirectX 12)"), Default = "auto", Group = Lang.T("Bildqualität", "Image quality"), Options = new[]
         {

@@ -79,32 +79,58 @@ DLL's version info to decide whether it belongs to a mod, so game DLLs such as t
 
 ### Model file for Neural Rendering
 
-F5 needs the file `nvngx_dlssnr.dll` for Neural Rendering. The app never downloads it and does not
-ship it. You can get it in the [RenoDX Discord](https://discord.com/invite/renodx). Which version fits
-your graphics card is explained in F5's guide:
-[INSTALL-DLSSNR.md](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass/blob/main/INSTALL-DLSSNR.md)
-(both are linked in Settings). In Settings, select the file with "Choose model file…".
+F5 needs the file `nvngx_dlssnr.dll` for Neural Rendering. When you install F5 into a game that has
+no model file yet, the app downloads the newest one for your graphics card from the releases of
+[RankFTW/rhi-repo](https://github.com/RankFTW/rhi-repo/releases), the repository the RHI installer
+also uses. "Download newest" in Settings does the same at any time. You can still pick a file
+yourself with "Choose model file…". Which version fits which card is explained in F5's guide:
+[INSTALL-DLSSNR.md](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass/blob/main/INSTALL-DLSSNR.md).
 
-The app accepts only three known versions and identifies them by their SHA-256 (for 310.9.16 it
-checks the file size first):
+What the app downloads depends on the card:
 
+- RTX 50: the newest NVIDIA original (releases tagged `dlssnr-<version>-nvidia`, currently
+  310.9.16).
+- RTX 20, 30 and 40: the modified 310.9.16 (release `dlssnr-310.9.16`), which F5's guide names for
+  these cards.
+- AMD, Intel or a card the app does not recognise: nothing. Pick a file yourself if you need one.
+
+Before anything goes into the model store, the app checks the download in several steps:
+
+1. The ZIP must match the SHA-256 that GitHub reports for it, and the same file name must still have
+   the checksum it had the first time the app downloaded it (`pakete.sha256`). A silently replaced
+   release is refused.
+2. The ZIP must contain exactly one `nvngx_dlssnr.dll`, at most 1 GB. The app unpacks only this file,
+   under a name of its own, so the ZIP cannot write anywhere else.
+3. The modified version is accepted only if its SHA-256 is in the app's own list. It has no NVIDIA
+   signature, so a new modified version needs an app update.
+4. An NVIDIA original is accepted if its SHA-256 is in the list, or if Windows confirms a valid
+   Authenticode signature from NVIDIA Corporation, with the revocation lists of the whole chain checked
+   online (no answer means rejected), and the file details say DLSSNR with the version
+   from the release tag. Newer originals therefore work without an app update; the app records their
+   checksum in `modell\nvidia-signiert.txt`.
+
+If a check fails, nothing is adopted and the ZIP is deleted. A ZIP whose content failed is remembered
+by its checksum (`modell\abgelehnt.sha256`) and not downloaded again. Without a network connection the app
+uses what is already in the model store.
+
+The app knows these versions by their SHA-256:
+
+- `310.9.16-nvidia`: the NVIDIA original 310.9.16, for RTX 50.
 - `310.8-nvidia`: the NVIDIA original 310.8, for RTX 50.
-- `310.8-mod`: a modified 310.8, for RTX 20, 30 and 40.
-- `310.9.16`: a fallback for all three series when the matching version is missing.
+- `310.9.16`: the modified 310.9.16, for RTX 20, 30 and 40, and a fallback on RTX 50.
+- `310.8-mod`: the modified 310.8, for RTX 20, 30 and 40.
 
-Selected files go into a model store in the data folder (`modell\<id>\`), but only if the checksum
-still matches after copying. On every F5 install the app takes the version that fits your graphics
-card from the model store or from another game in your list. If it does not recognise the graphics
-card, it uses the version you selected last. A model file already in the game folder is never
-replaced. Before F5 is uninstalled, a known version is copied into the model store if it is not
-there yet.
+Downloaded and selected files go into a model store in the data folder (`modell\<id>\`), but only if
+the checksum still matches after copying. On every F5 install the app takes the newest version that
+fits your graphics card from the model store or from another game in your list. If it does not
+recognise the graphics card, it uses the version you selected last. A model file already in the game
+folder is never replaced. Before F5 is uninstalled, a known version is copied into the model store if
+it is not there yet.
 
-The checksum only tells you that the file is one of the three known versions, not who made it.
-According to F5's guide, the modified version has no valid NVIDIA signature.
-
-`nvngx_dlssnr.dll` is proprietary NVIDIA software. This project neither provides nor modifies it.
-The modified version does not come from NVIDIA, and getting or using it may violate NVIDIA's licence
-terms. Whether you use it is your decision and your risk.
+`nvngx_dlssnr.dll` is proprietary NVIDIA software. This project neither ships nor modifies it; the
+app downloads it from rhi-repo, a third-party repository, and the file may disappear from there at
+any time. The modified version does not come from NVIDIA, and getting or using it may violate
+NVIDIA's licence terms. Whether you use it is your decision and your risk.
 
 ### Update DLSS, FSR and XeSS files
 
@@ -164,7 +190,8 @@ request, each of these services sees your IP address.
 | Dialog for matching a game to Steam | `store.steampowered.com` | the prefilled game name and what you type in the search box |
 | Install, update | `github.com`, `raw.githubusercontent.com`, `reshade.me` and the download servers GitHub redirects to | nothing about you: packages, DLLs, ReShade setup, effect packs |
 | Clicking a GitHub link | `github.com` (in your browser) | nothing about you |
-| Clicking "RenoDX Discord" | `discord.com` (in your browser) | nothing about you |
+| F5 install into a game without a model file, "Download newest" in Settings | `api.github.com`, `github.com` and the download servers GitHub redirects to | nothing about you: releases of RankFTW/rhi-repo and the model file |
+| Clicking "Source rhi-repo" | `github.com` (in your browser) | nothing about you |
 | Clicking "Auf Deutsch übersetzen" (German interface only) | `translate.google.com` (in your browser) | the text of the release notes |
 
 So Steam learns which games without a Steam ID are in your list.
@@ -260,7 +287,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\shots.ps1
   the ReShade setup, whose certificate the app checks. The effect packs come from the official list
   [crosire/reshade-shaders](https://github.com/crosire/reshade-shaders/tree/list); each pack has its
   own author and licence.
-- [RenoDX Discord](https://discord.com/invite/renodx): only linked, the app fetches nothing from it.
+- [RankFTW/rhi-repo](https://github.com/RankFTW/rhi-repo) (no licence stated): the model file
+  `nvngx_dlssnr.dll` from its releases, checked as described under
+  [Model file for Neural Rendering](#model-file-for-neural-rendering).
 - Steam (Valve): game names and covers from the Steam store, only for display on your PC.
 
 No code was taken from [Recol/DLSS-Updater](https://github.com/Recol/DLSS-Updater) (AGPL-3.0). The
