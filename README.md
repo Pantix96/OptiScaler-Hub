@@ -25,8 +25,8 @@ authors.
 2. Choose your language. The app finds installed games from Steam, Epic, GOG, Ubisoft Connect,
    EA app, Battle.net, Xbox and your own library folders. Use the plus icon at the top to add a
    game by its EXE.
-3. On a game's card, choose "Install". The app suggests the graphics API and the DLL name; you can
-   change both.
+3. On a game's card, choose "Install". The app suggests the DLL name and the graphics API, which it
+   reads from the game's exe ([how](DETAILS.md#installing-f5)); you can change both.
 
 The exe is not signed, so Windows SmartScreen warns on first start. To check the download, compare
 the output of this command with `OptiScaler-Hub.exe.sha256` from the same release (PowerShell prints
