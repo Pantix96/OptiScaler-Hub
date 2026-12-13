@@ -748,13 +748,23 @@ static partial class Core
         return false;
     }
 
-    // Erkennt die Grafik-APIs am Namen ihrer Windows-DLL in den Spieldateien; DX12-Spiele bringen oft das Agility SDK mit.
-    // shortcut: Textsuche statt Import-Tabelle; ein Spiel, das eine API nur erwähnt, gilt als fähig.
+    // Erkennt die Grafik-APIs; DX12-Spiele bringen oft das Agility SDK mit.
+    // Zuerst die Import-Tabellen der Spiel-exe (auch verzögert geladene DLLs): ein Eintrag dort heißt, das Spiel lädt die API.
+    // Importiert keine exe eine Grafik-API (Stub-exe, Renderer per LoadLibrary, verschlüsselte exe), sucht die App
+    // den DLL-Namen als Text in allen exe- und dll-Dateien; ein Spiel, das eine API dort nur erwähnt, gilt dann als fähig.
     public static List<string> DetectApis(string dir)
     {
         string[] needles = { "d3d12.dll", "d3d11.dll", "vulkan-1.dll" }; // gleiche Reihenfolge wie Apis
         var found = new bool[3];
-        found[0] = File.Exists(Path.Combine(dir, @"D3D12\D3D12Core.dll"));
+        bool imported = false;
+        foreach (string f in ApiFiles(dir).Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !NotTheGame.IsMatch(f)))
+            foreach (string dll in PeImports(f, false).Concat(PeImports(f, true)))
+            {
+                int i = Array.IndexOf(needles, dll.ToLowerInvariant());
+                if (i >= 0) found[i] = imported = true;
+            }
+        found[0] |= File.Exists(Path.Combine(dir, @"D3D12\D3D12Core.dll"));
+        if (imported) return Apis.Where((a, i) => found[i]).ToList();
         foreach (string f in ApiFiles(dir))
         {
             if (found.All(x => x)) break;
@@ -764,6 +774,78 @@ static partial class Core
                 if (!found[i] && ContainsAscii(data, Encoding.ASCII.GetBytes(needles[i]))) found[i] = true;
         }
         return Apis.Where((a, i) => found[i]).ToList();
+    }
+
+    // Namen der DLLs aus der Import-Tabelle (delay: aus der Tabelle der verzögert geladenen DLLs) einer PE-Datei.
+    // Liest nur Kopf, Abschnittstabelle und Namen; eine kaputte oder fremde Datei liefert eine leere Liste.
+    public static List<string> PeImports(string file, bool delay)
+    {
+        var names = new List<string>();
+        try
+        {
+            using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var r = new BinaryReader(fs))
+            {
+                if (fs.Length < 0x40 || r.ReadUInt16() != 0x5A4D) return names;
+                fs.Position = 0x3C;
+                long pe = r.ReadUInt32();
+                if (pe + 24 > fs.Length) return names;
+                fs.Position = pe;
+                if (r.ReadUInt32() != 0x4550) return names;
+                fs.Position = pe + 6;
+                int sections = r.ReadUInt16();
+                fs.Position = pe + 20;
+                int optSize = r.ReadUInt16();
+                long opt = pe + 24;
+                fs.Position = opt;
+                ushort magic = r.ReadUInt16();
+                if (magic != 0x10B && magic != 0x20B) return names;
+                bool pe64 = magic == 0x20B;
+                fs.Position = opt + (pe64 ? 24 : 28);
+                ulong imageBase = pe64 ? r.ReadUInt64() : r.ReadUInt32();
+                fs.Position = opt + (pe64 ? 108 : 92);
+                uint dirs = r.ReadUInt32();
+                int index = delay ? 13 : 1;
+                if (dirs <= index) return names;
+                fs.Position = opt + (pe64 ? 112 : 96) + index * 8;
+                uint tableRva = r.ReadUInt32();
+                if (tableRva == 0) return names;
+                var secs = new List<uint[]>(); // VirtualAddress, Größe, PointerToRawData
+                for (int s = 0; s < sections && s < 96; s++)
+                {
+                    fs.Position = opt + optSize + s * 40 + 8;
+                    uint vsize = r.ReadUInt32(), va = r.ReadUInt32(), raw = r.ReadUInt32(), ptr = r.ReadUInt32();
+                    secs.Add(new[] { va, Math.Max(vsize, raw), ptr });
+                }
+                Func<ulong, long> off = rva =>
+                {
+                    foreach (var s in secs)
+                        if (rva >= s[0] && rva < (ulong)s[0] + s[1]) return (long)(rva - s[0] + s[2]);
+                    return -1;
+                };
+                long desc = off(tableRva);
+                int step = delay ? 32 : 20;
+                for (int n = 0; desc >= 0 && n < 4096; n++, desc += step)
+                {
+                    if (desc + step > fs.Length) break;
+                    fs.Position = desc;
+                    uint attributes = delay ? r.ReadUInt32() : 0;
+                    fs.Position = desc + (delay ? 4 : 12);
+                    ulong nameRva = r.ReadUInt32();
+                    if (nameRva == 0) break;
+                    if (delay && (attributes & 1) == 0) nameRva -= imageBase; // alte Form: Adresse statt RVA
+                    long at = off(nameRva);
+                    if (at < 0 || at >= fs.Length) continue;
+                    fs.Position = at;
+                    var sb = new StringBuilder();
+                    for (int c = fs.ReadByte(); c > 0 && sb.Length < 256; c = fs.ReadByte()) sb.Append((char)c);
+                    names.Add(sb.ToString());
+                }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return names;
     }
 
     // Mitgelieferte Fremd-Bibliotheken: Streamline, XeSS, FSR, AGS und der eingebaute Chromium-Browser nennen
@@ -787,7 +869,7 @@ static partial class Core
     public static string DetectApisCached(string dir, string cached)
     {
         string files = string.Join(";", ApiFiles(dir).Select(f => { var i = new FileInfo(f); return i.Name + ":" + i.Length + ":" + i.LastWriteTimeUtc.Ticks; }))
-            + ";" + File.Exists(Path.Combine(dir, @"D3D12\D3D12Core.dll"));
+            + ";" + File.Exists(Path.Combine(dir, @"D3D12\D3D12Core.dll")) + ";imp"; // imp: Erkennung über die Import-Tabelle, ältere Einträge gelten nicht
         string print;
         using (var sha = SHA256.Create())
             print = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(files))).Replace("-", "").Substring(0, 16);
@@ -807,8 +889,44 @@ static partial class Core
             check(string.Join(",", DetectApis(tmp)) == "DX12,DX11", "Fremd-Bibliothek zählt als Vulkan: " + string.Join(",", DetectApis(tmp)));
             File.WriteAllText(Path.Combine(tmp, "engine.dll"), "xx vulkan-1.dll xx");
             check(string.Join(",", DetectApis(tmp)) == "DX12,DX11,Vulkan", "eigene DLL mit Vulkan nicht erkannt: " + string.Join(",", DetectApis(tmp)));
+            // Importiert die exe eine Grafik-API, zählt nur die Import-Tabelle, nicht der Text in exe und DLLs
+            File.WriteAllBytes(Path.Combine(tmp, "spiel.exe"), FakePe("d3d11.dll", false));
+            check(string.Join(",", DetectApis(tmp)) == "DX11", "Import-Tabelle nicht genutzt: " + string.Join(",", DetectApis(tmp)));
+            File.WriteAllBytes(Path.Combine(tmp, "spiel.exe"), FakePe("d3d12.dll", true));
+            check(string.Join(",", DetectApis(tmp)) == "DX12", "verzögerter Import nicht erkannt: " + string.Join(",", DetectApis(tmp)));
+            File.WriteAllBytes(Path.Combine(tmp, "CrashReporter.exe"), FakePe("vulkan-1.dll", false));
+            check(string.Join(",", DetectApis(tmp)) == "DX12", "Crash-Reporter zählt: " + string.Join(",", DetectApis(tmp)));
+            File.WriteAllBytes(Path.Combine(tmp, "spiel.exe"), FakePe("kernel32.dll", false));
+            check(string.Join(",", DetectApis(tmp)) == "Vulkan", "Textsuche als Rückfall fehlt: " + string.Join(",", DetectApis(tmp)));
+            Directory.CreateDirectory(Path.Combine(tmp, "D3D12"));
+            File.WriteAllText(Path.Combine(tmp, @"D3D12\D3D12Core.dll"), "x");
+            File.WriteAllBytes(Path.Combine(tmp, "spiel.exe"), FakePe("d3d11.dll", false));
+            check(string.Join(",", DetectApis(tmp)) == "DX12,DX11", "Agility SDK bei Import-Tabelle vergessen: " + string.Join(",", DetectApis(tmp)));
+            check(PeImports(Path.Combine(tmp, "engine.dll"), false).Count == 0, "Textdatei als PE gelesen");
+            string notepad = Path.Combine(Environment.SystemDirectory, "notepad.exe"); // echte exe mit beiden Tabellen
+            check(PeImports(notepad, false).Contains("USER32.dll", StringComparer.OrdinalIgnoreCase) && PeImports(notepad, true).Contains("ADVAPI32.dll", StringComparer.OrdinalIgnoreCase),
+                "Import-Tabelle von notepad.exe nicht gelesen");
         }
         finally { DeleteTestDir(tmp); }
+    }
+
+    // Kleinste 64-Bit-PE-Datei mit einer importierten DLL im ersten Abschnitt (RVA 0x1000, Dateiposition 0x200)
+    static byte[] FakePe(string dll, bool delay)
+    {
+        var b = new byte[0x400];
+        Action<int, int> u16 = (o, v) => BitConverter.GetBytes((ushort)v).CopyTo(b, o);
+        Action<int, int> u32 = (o, v) => BitConverter.GetBytes(v).CopyTo(b, o);
+        u16(0, 0x5A4D); u32(0x3C, 0x40); u32(0x40, 0x4550);
+        u16(0x44, 0x8664); u16(0x46, 1); u16(0x54, 0xF0);
+        int opt = 0x58;
+        u16(opt, 0x20B); u32(opt + 24, 0x40000000); u32(opt + 108, 16);
+        u32(opt + 112 + (delay ? 13 : 1) * 8, 0x1000);
+        int sec = opt + 0xF0;
+        u32(sec + 8, 0x200); u32(sec + 12, 0x1000); u32(sec + 16, 0x200); u32(sec + 20, 0x200);
+        if (delay) u32(0x200, 1);
+        u32(0x200 + (delay ? 4 : 12), 0x1080);
+        Encoding.ASCII.GetBytes(dll).CopyTo(b, 0x280);
+        return b;
     }
 
     // Altbestand DLSS Unlocked: alte Setups im Cache weg, Installation gilt als fremd, ihr Uninstaller läuft nie, alte Werte lesbar

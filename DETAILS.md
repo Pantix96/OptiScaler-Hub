@@ -8,6 +8,12 @@ Background for readers who want to know exactly what the app does. The short ver
 You choose the graphics API (DX12, DX11 or Vulkan) and the proxy DLL name under which the game loads
 OptiScaler. "Install previous version" offers releases from the last 10.
 
+The suggested API comes from the import tables of the game's exe files: the DLLs Windows loads for
+them, including delay-loaded ones. A `D3D12\D3D12Core.dll` (Agility SDK) also counts as DX12. If no exe
+imports `d3d12.dll`, `d3d11.dll` or `vulkan-1.dll`, for example because the engine loads its renderer
+later, the app looks for these names as text in the folder's exe and DLL files. If several APIs
+turn up, it suggests DX12 first, then Vulkan, then DX11.
+
 By default the game search also adds games without their own upscaler, because F5 works there too.
 Switch off "Also games without DLSS, FSR or XeSS" in Settings to list only games that ship DLSS, FSR
 or XeSS. Games you removed from the list stay out. "Find games" in Settings runs the search by hand.
