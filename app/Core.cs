@@ -660,8 +660,13 @@ static partial class Core
     // Findet die installierte OptiScaler-DLL; File ist null, wenn keine da ist.
     public static Proxy GetProxy(string dir)
     {
-        // plugins\dlss-unlocked.asi: Altbestand DLSS Unlocked, nur zur Erkennung
-        foreach (string name in ProxyNames.Concat(new[] { Legacy.Asi }))
+        // Auch eigene Namen stehen als file= in der Liste. Nur DLLs direkt im Spielordner prüfen.
+        string api;
+        IEnumerable<string> listed = new string[0];
+        try { listed = ReadManifest(dir, out api).Where(ValidDllName); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        foreach (string name in listed.Concat(ProxyNames).Concat(new[] { Legacy.Asi }).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string f = Path.Combine(dir, name);
             if (!File.Exists(f)) continue;
@@ -998,6 +1003,17 @@ static partial class Core
                 shown.AddRange(latest.Values.Select(r => r.Tag));
             }
         }
+        // neue Version dieser App: einmal je Version melden; installiert wird erst nach Rückfrage im Fenster
+        try
+        {
+            Release app = CheckAppUpdate();
+            if (app != null && !seen.Contains("hub-" + app.Tag))
+            {
+                ShowToast(Lang.T("{0} {1} ist da", "{0} {1} is available", AppName, Short(app.Version)), Lang.T("Klicken, um die App zu öffnen und das Update zu installieren.", "Click to open the app and install the update."));
+                shown.Add("hub-" + app.Tag);
+            }
+        }
+        catch (Exception e) { Log("Meldung, App-Update: " + e.Message); }
         // DLL-Liste: einmal je Listenstand melden
         var dlls = DllManifest(true);
         string key = DllListKey(dlls);
@@ -1192,7 +1208,7 @@ static partial class Core
         if (!File.Exists(state)) return false;
         bool running = SelfInHome(home, self);
         var files = HomeFiles.Select(n => Path.Combine(home, n))
-            .Concat(Directory.GetFiles(home).Where(f => F5.Asset.IsMatch(Path.GetFileName(f)) || f.EndsWith(".part", StringComparison.OrdinalIgnoreCase)))
+            .Concat(Directory.GetFiles(home).Where(f => F5.Asset.IsMatch(Path.GetFileName(f)) || Hub.Asset.IsMatch(Path.GetFileName(f)) || f.EndsWith(".part", StringComparison.OrdinalIgnoreCase)))
             .Concat(Directory.GetFiles(home, Legacy.SetupPattern))
             .Where(f => !(running && string.Equals(Path.GetFullPath(f), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase)));
         foreach (string f in files) if (File.Exists(f)) File.Delete(f);
@@ -1227,7 +1243,7 @@ static partial class Core
             Action fill = () =>
             {
                 foreach (string d in HomeDirs) Directory.CreateDirectory(Path.Combine(h, d, "x"));
-                foreach (string f in HomeFiles.Concat(new[] { "state.json", "v0.1.39-Optiscaler-F5.zip", "v0.1.39-Optiscaler-F5.zip.part", "dlss-unlocked-setup-NR-v0.9.86.exe" }))
+                foreach (string f in HomeFiles.Concat(new[] { "state.json", "v0.1.39-Optiscaler-F5.zip", "v0.1.39-Optiscaler-F5.zip.part", "dlss-unlocked-setup-NR-v0.9.86.exe", "OptiScaler-Hub-v1.6.0.exe" }))
                     File.WriteAllText(Path.Combine(h, f), "x");
                 File.WriteAllText(Path.Combine(h, @"modell\x", ModelName), "x");
             };
@@ -1498,6 +1514,7 @@ static partial class Core
         LinkSelfTest(check);
         AuditSelfTest(check);
         ModelSelfTest(check);
+        AppUpdateSelfTest(check);
         SelfInstallSelfTest(check);
         Lang.SelfTest(check);
     }

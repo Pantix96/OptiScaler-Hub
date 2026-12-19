@@ -521,7 +521,7 @@ partial class MainView
         string offline = Lang.T("Gerade nicht verfügbar: GitHub liefert kein Paket. Später oben rechts „Nach Updates suchen“.", "Not available right now: GitHub returns no package. Later, use “Check for updates” at the top right.");
         bool hasF5 = latest.ContainsKey(Core.F5);
         var f5 = card("OptiScaler F5", !hasF5 ? offline
-            : Lang.T("DirectX 11, DirectX 12 und Vulkan. Experimentell. Die Modell-Datei nvngx_dlssnr.dll passend zur Grafikkarte lädt die App aus rhi-repo und prüft sie; sonst kommt sie aus dem Vorrat oder einem anderen Spiel.", "DirectX 11, DirectX 12 and Vulkan. Experimental. The app downloads the model file nvngx_dlssnr.dll matching your graphics card from rhi-repo and checks it; otherwise it comes from the model store or another game."));
+            : Lang.T("DirectX 11, DirectX 12 und Vulkan. Experimentell. Die Modell-Datei nvngx_dlssnr.dll passend zur Grafikkarte lädt die App aus dlssnr-runtimes und prüft sie; sonst kommt sie aus dem Vorrat oder einem anderen Spiel.", "DirectX 11, DirectX 12 and Vulkan. Experimental. The app downloads the model file nvngx_dlssnr.dll matching your graphics card from dlssnr-runtimes and checks it; otherwise it comes from the model store or another game."));
         f5.Margin = new Thickness(0, 0, 0, 8);
 
         var apiButtons = Core.Apis.Select(api => new RadioButton

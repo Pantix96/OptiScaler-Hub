@@ -304,6 +304,7 @@ partial class MainView
     readonly CheckBox bgSwitch, indicatorSwitch, allGamesSwitch;
     bool nvOk; // NVIDIA-Karte mit nvapi64.dll: Presets und Indikator sichtbar
     bool removed; // „Alle Daten und Einträge entfernen“ ist gelaufen
+    public static bool Updated; // mit --after-update gestartet: Statuszeile nennt die neue Version
     Dictionary<string, uint?> nvGlobalChoice, nvGlobalInitial; // Auswahl der globalen Presets und ihr Stand im Treiber, null = nicht gelesen
     readonly Ellipse stateDot;
     readonly FrameworkElement gamesPage, settingsPage, gamePage;
@@ -517,7 +518,7 @@ partial class MainView
         win.Closing += (s, e) =>
         {
             if (removed) return; // Daten entfernt: keine neue state.json für die Fensterlage
-            if (rows.Any(r => r.Working))
+            if (rows.Any(r => r.Working) || appUpdating)
             {
                 e.Cancel = true;
                 Status(Lang.T("Installation läuft, bitte warten.", "An installation is running, please wait."), true);
@@ -1498,8 +1499,10 @@ partial class MainView
             // neue oder in eine andere Steam-Bibliothek umgezogene Spiele; Refresh liest danach alle Karten
             else if (!state.games.SequenceEqual(before)) { await covers; covers = Rebuild(false); }
             intro = false; // alle Karten des Starts sind eingefügt
+            await Task.Run(() => Core.RemoveOldSelf()); // Fenster steht: die Sicherung eines App-Updates wird nicht mehr gebraucht
             await Refresh();
             if (notice != null) Status(notice, true); // erst nach Refresh, das die Zeile leert
+            else if (Updated) Status(Lang.T("{0} ist jetzt auf Version {1}.", "{0} is now on version {1}.", Core.AppName, Core.Short(Core.AppVersion)));
             await covers;
             await ScanDlls(rows.ToList(), true);
             await nvidia;
@@ -1666,6 +1669,8 @@ partial class MainView
         // Abfragen gleichzeitig, Auswertung in fester Reihenfolge
         var queries = Core.Sources.ToDictionary(s => s, s => Task.Run(() => Core.GetLatest(s)));
         var reshadeQuery = Task.Run(() => Core.LatestReShade()); // reshade.me, nicht GitHub
+        var appQuery = Task.Run(() => Core.CheckAppUpdate()); // neue Version dieser App
+        int appCheck = ++appChecks;
         foreach (Source src in Core.Sources)
         {
             try
@@ -1710,6 +1715,7 @@ partial class MainView
         await Task.Run(() => { foreach (var r in all) { r.Error = ""; r.Read(found); } });
         foreach (var r in all) r.Changed();
         SetBusy(false);
+        Task appShown = ShowAppUpdateWhenDone(appQuery, appCheck); // läuft für sich: eine hängende Abfrage hält weder ReShade noch den DLL-Scan auf; Fehler fängt sie selbst
         // erst nach GitHub: eine langsame reshade.me hält die Karten nicht auf
         try
         {
@@ -1717,6 +1723,17 @@ partial class MainView
             foreach (var r in rows) r.Changed();
         }
         catch (Exception) { } // nicht erreichbar: Abzeichen bleibt wie bei der letzten Prüfung
+    }
+
+    // nur das Ergebnis der zuletzt gestarteten Abfrage zählt: eine verspätete ältere überschreibt keinen neueren Stand
+    int appChecks;
+    async Task ShowAppUpdateWhenDone(Task<Release> query, int check)
+    {
+        Release r = null;
+        Exception error = null;
+        try { r = await query; }
+        catch (Exception e) { error = e; }
+        if (check == appChecks) ShowAppUpdate(r, error);
     }
 
     // Paket und API des installierten Pakets.
@@ -1802,7 +1819,7 @@ partial class MainView
             if (f5Dirs.Count > 0)
             {
                 progress.Value = 0;
-                Status(Lang.T("Prüfe die Modell-Datei auf rhi-repo …", "Checking the model file on rhi-repo …"));
+                Status(Lang.T("Prüfe die Modell-Datei auf dlssnr-runtimes …", "Checking the model file on dlssnr-runtimes …"));
                 int lastModel = -1;
                 string modelNote = await Task.Run(() => Core.ModelBeforeInstall(f5Dirs, f =>
                 {
@@ -1824,8 +1841,22 @@ partial class MainView
             progress.IsIndeterminate = true;
             taskbar.ProgressState = TaskbarItemProgressState.Indeterminate;
             string[] reshade = null;
+            var preErrors = new Dictionary<Job, string>(); // Prüfung vor der Installation gescheitert: nur dieses Spiel schlägt fehl
             if (jobs.Any(j => j.Plan.ReShadeMode == "via" || j.Plan.ReShadeMode == "separate"))
+            {
                 reshade = await Task.Run(() => Core.GetReShade(t => win.Dispatcher.BeginInvoke(new Action(() => Status(t)))));
+                foreach (var j in jobs.Where(j => j.Plan.ReShadeMode == "via" || j.Plan.ReShadeMode == "separate").ToList())
+                {
+                    string conflict;
+                    try { conflict = await Task.Run(() => Core.ReShadeConflict(j.Row.Dir, j.Plan, reshade[1])); }
+                    catch (Exception e) { preErrors[j] = e.Message; continue; }
+                    if (conflict != null && !Confirm(Lang.T("ReShade-Dateien ersetzen", "Replace ReShade files"),
+                        Lang.T("{0} enthält bereits {1}. Der Hub sichert alle gleichnamigen Dateien in .optiscaler-hub-backups, bevor er sie ersetzt. Fortfahren?",
+                            "{0} already contains {1}. The Hub backs up all matching files in .optiscaler-hub-backups before replacing them. Continue?", j.Row.Name, conflict),
+                        Lang.T("Sichern und ersetzen", "Back up and replace"))) jobs.Remove(j);
+                }
+                if (jobs.Count == 0) throw new OperationCanceledException();
+            }
 
             int failed = 0, done = 0;
             foreach (var job in jobs)
@@ -1839,19 +1870,14 @@ partial class MainView
                 Status(step);
                 try
                 {
+                    string pre;
+                    if (preErrors.TryGetValue(job, out pre)) throw new Exception(pre);
                     string dir = row.Dir, pkg = packages[job.Release];
                     Plan plan = job.Plan;
                     Release rel = job.Release;
-                    // ReShade zuerst: scheitert das, ist das alte Paket noch da
-                    if (job.RemoveReShade)
-                    {
-                        Status(Lang.T("Entferne ReShade aus {0}", "Removing ReShade from {0}", row.Name));
-                        await Task.Run(() => Core.RemoveReShade(dir));
-                        row.ReShade = null;
-                    }
                     Status(step);
                     var others = rows.Select(r => r.Dir).ToList();
-                    row.Note = await Task.Run(() => Core.Install(dir, rel, pkg, plan, reshade == null ? null : reshade[0], reshade == null ? null : reshade[1], others));
+                    row.Note = await Task.Run(() => Core.Install(dir, rel, pkg, plan, reshade == null ? null : reshade[0], reshade == null ? null : reshade[1], others, job.RemoveReShade));
                     done++;
                     string build = await Task.Run(() => Core.SteamBuild(dir));
                     if (build != null) state.builds[dir] = build;
@@ -1869,7 +1895,7 @@ partial class MainView
             else if (failed > 0) Status(Lang.T("{0} von {1} fehlgeschlagen, Grund steht rot auf der Karte.", "{0} of {1} failed, the reason is shown in red on the card.", failed, jobs.Count), true);
             else Status((done == 1 ? Lang.T("1 Spiel ", "1 game ") : done + Lang.T(" Spiele ", " games ")) + (updates ? Lang.T("aktualisiert.", "updated.") : Lang.T("installiert.", "installed.")));
         }
-        catch (OperationCanceledException) { Status(Lang.T("Download abgebrochen. Nichts installiert.", "Download cancelled. Nothing installed.")); cancelled = true; }
+        catch (OperationCanceledException) { Status(Lang.T("Abgebrochen. Nichts installiert.", "Cancelled. Nothing installed.")); cancelled = true; }
         catch (Exception e) { Status(e.Message, true); failedAny = true; }
         cancelButton.Visibility = Visibility.Collapsed;
         progress.IsIndeterminate = false;
@@ -2025,14 +2051,16 @@ partial class MainView
                     finally { nvButton.IsEnabled = true; }
                     break;
                 case "github-f5": Process.Start(Core.F5.Url); break;
+                case "app-update": await InstallAppUpdate(); break;
                 case "dlssnr-guide": Process.Start(Core.DlssnrGuide); break;
-                case "rhi-repo": Process.Start(Core.Rhi.Url + "/releases"); break;
+                case "dlssnr-runtimes": Process.Start(Core.Runtimes.Url + "/releases"); break;
                 case "model-fetch":
                     var fetchButton = (Button)el;
-                    fetchButton.IsEnabled = false; // Download und Prüfung dauern bei 185 MB eine Weile
+                    fetchButton.IsEnabled = false; // Download und Prüfung dauern bei rund 190 MB eine Weile
+                    modelFetching = true; // ein App-Update wartet, bis der Download fertig ist
                     try
                     {
-                        Status(Lang.T("Prüfe die Modell-Datei auf rhi-repo …", "Checking the model file on rhi-repo …"));
+                        Status(Lang.T("Prüfe die Modell-Datei auf dlssnr-runtimes …", "Checking the model file on dlssnr-runtimes …"));
                         int lastPct = -1;
                         Status(await Task.Run(() => Core.FetchModel(f =>
                         {
@@ -2043,7 +2071,7 @@ partial class MainView
                         })));
                     }
                     catch (Exception ex) { Status(ex.Message, true); }
-                    finally { fetchButton.IsEnabled = true; }
+                    finally { fetchButton.IsEnabled = true; modelFetching = false; }
                     await ShowModel();
                     break;
                 case "lang-de":
@@ -2429,11 +2457,26 @@ static class Program
         if (!Core.Isolated) Core.RemoveOldSetups(Core.Home);
         // Kommandozeile und Windows-Meldung: gespeicherte Sprache, sonst Deutsch
         Lang.En = Lang.Saved() == "en";
+        // nach einem App-Update: die alte App gibt Fenster und exe frei, dann startet diese wie gewohnt.
+        // Jede künftige Version muss --after-update <pid> annehmen, sonst scheitert der Neustart nach dem Update.
+        int oldPid;
+        if (args.Length == 2 && args[0] == "--after-update" && int.TryParse(args[1], out oldPid))
+        {
+            Core.WaitForOldApp(oldPid);
+            MainView.Updated = true;
+            args = new string[0];
+        }
         if (args.Length > 0) return Cli(args);
         // Ein Fenster je Home-Ordner: Tests mit eigenem OSHUB_HOME laufen neben der installierten App
         bool first;
-        using (new System.Threading.Mutex(true, GuiMutex, out first))
+        using (var mutex = new System.Threading.Mutex(true, GuiMutex, out first))
         {
+            // nach einem Update hält die alte App den Mutex womöglich noch kurz: warten statt ihr Fenster nach vorn zu holen
+            if (!first && MainView.Updated)
+            {
+                try { first = mutex.WaitOne(30000); }
+                catch (System.Threading.AbandonedMutexException) { first = true; }
+            }
             if (!first)
             {
                 // z. B. Klick auf den Toast: das schon offene Fenster nach vorn holen
@@ -2480,7 +2523,9 @@ static class Program
             catch (Exception e)
             {
                 Core.Log("Start fehlgeschlagen: " + e);
-                MessageBox.Show(Lang.T("Start fehlgeschlagen: {0}\n\nDetails stehen in {1}.", "Start failed: {0}\n\nDetails are in {1}.", e.Message, System.IO.Path.Combine(Core.Home, "log.txt")),
+                string backup = MainView.Updated ? Core.UpdateBackup() : null;
+                MessageBox.Show(Lang.T("Start fehlgeschlagen: {0}\n\nDetails stehen in {1}.", "Start failed: {0}\n\nDetails are in {1}.", e.Message, System.IO.Path.Combine(Core.Home, "log.txt"))
+                    + (backup == null ? "" : Lang.T("\n\nDie vorige Version liegt als {0}. Diese exe löschen und die Sicherung in {1} umbenennen, um sie wieder zu nutzen.", "\n\nThe previous version is at {0}. Delete this exe and rename the backup to {1} to use it again.", backup, System.IO.Path.GetFileName(Core.SelfPath))),
                     Core.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }

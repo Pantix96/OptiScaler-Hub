@@ -66,7 +66,9 @@ static partial class Core
         {
             try { File.Delete(old); } catch (IOException) { }
         }
-        KnownDigest(KnownDigestsFile, latest.Name, latest.Sha256, false); // vor dem Download: ein ersetztes Release verdrängt nicht das gute Paket im Cache
+        // Modell-Pakete mit Repo im Namen: rhi-repo, die frühere Quelle, hatte unter gleichem Namen eine andere ZIP
+        string known = latest.Source == F5 ? latest.Name : latest.Source.Repo + "/" + latest.Name;
+        KnownDigest(KnownDigestsFile, known, latest.Sha256, false); // vor dem Download: ein ersetztes Release verdrängt nicht das gute Paket im Cache
         Func<bool> valid = () => string.Equals(Sha256Of(file), latest.Sha256, StringComparison.OrdinalIgnoreCase);
         string cached = File.Exists(file) ? Sha256Of(file) : null;
         if (!string.Equals(cached, latest.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -124,7 +126,7 @@ static partial class Core
                 throw new Exception(Lang.T("SHA-256 des Downloads passt nicht zu GitHub. Datei gelöscht, nichts installiert.", "The SHA-256 of the download does not match GitHub. File deleted, nothing installed."));
             }
         }
-        KnownDigest(KnownDigestsFile, latest.Name, latest.Sha256);
+        KnownDigest(KnownDigestsFile, known, latest.Sha256);
         // Unbrauchbares Paket hier abweisen, bevor irgendein Spiel angefasst wird; Modell-ZIPs prüft AdoptZip
         if (latest.Source == F5)
             using (var z = ZipFile.OpenRead(file))
@@ -201,13 +203,21 @@ static partial class Core
 
     static List<string> ReadManifest(string dir, out string api)
     {
+        string modelSha;
+        return ReadManifest(dir, out api, out modelSha);
+    }
+
+    static List<string> ReadManifest(string dir, out string api, out string modelSha)
+    {
         api = null;
+        modelSha = null;
         var files = new List<string>();
         string path = Path.Combine(dir, Manifest);
         if (!File.Exists(path)) return files;
         foreach (string line in File.ReadAllLines(path))
         {
             if (line.StartsWith("api=")) api = line.Substring(4);
+            else if (line.StartsWith("modelSha=")) modelSha = line.Substring(9);
             else if (line.StartsWith("file=")) files.Add(line.Substring(5));
         }
         return files;
@@ -297,13 +307,14 @@ static partial class Core
     // moved sammelt jede Verschiebung für das Zurückrollen; der Eintrag (Dateiliste, null) steht für die neu entpackten Dateien.
     static void InstallZip(string dir, string zip, string api, string proxyName, string backup, List<KeyValuePair<string, string>> moved)
     {
-        string oldApi;
+        string oldApi, modelSha;
         string root = Path.GetFullPath(dir) + "\\";
         string manifest = Path.Combine(dir, Manifest);
         using (var z = ZipFile.OpenRead(zip))
         {
             var entries = z.Entries.Where(e => e.Name != "" && IsF5Payload(e.FullName.Replace('/', '\\'))).ToList();
             if (!entries.Any(e => e.FullName == "OptiScaler.dll")) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.dll.", "The package contains no OptiScaler.dll."));
+            if (!entries.Any(e => e.FullName == "OptiScaler.ini")) throw new Exception(Lang.T("Das Paket enthält keine OptiScaler.ini.", "The package contains no OptiScaler.ini."));
             Func<ZipArchiveEntry, string> dest = e => e.FullName == "OptiScaler.dll" ? proxyName : e.FullName.Replace('/', '\\');
             foreach (var e in entries)
                 if (!Path.GetFullPath(Path.Combine(dir, dest(e))).StartsWith(root, StringComparison.OrdinalIgnoreCase))
@@ -311,20 +322,24 @@ static partial class Core
                 else if (ThroughLink(dir, Path.Combine(dir, dest(e)))) throw LinkError(Path.Combine(dir, dest(e)));
             // erst prüfen, dann alte Dateien samt Liste nach backup\alt: ein unbrauchbares Paket lässt die Installation unangetastet
             string alt = Path.Combine(backup, "alt");
-            var old = ReadManifest(dir, out oldApi).Where(f => Path.GetFullPath(Path.Combine(dir, f)).StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
+            var old = ReadManifest(dir, out oldApi, out modelSha).Where(f => Path.GetFullPath(Path.Combine(dir, f)).StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
             // Die Modell-Datei bleibt liegen und in der Liste: das Paket bringt sie nicht mit, und backup\alt wird nach der Installation gelöscht.
             bool keepModel = old.RemoveAll(f => string.Equals(f, ModelName, StringComparison.OrdinalIgnoreCase)) > 0 && File.Exists(Path.Combine(dir, ModelName));
             foreach (string f in old.Concat(new[] { Manifest }))
-                if (File.Exists(Path.Combine(dir, f))) Move(Path.Combine(dir, f), Path.Combine(alt, f), moved);
+                if (File.Exists(Path.Combine(dir, f))) Move(dir, Path.Combine(dir, f), Path.Combine(alt, f), moved);
             DeleteFiles(dir, old); // räumt nur noch leere Ordner weg
             // Liste zuerst schreiben: bricht das Entpacken ab, kann die Deinstallation trotzdem aufräumen
             moved.Add(new KeyValuePair<string, string>(manifest, null));
-            File.WriteAllLines(manifest, new[] { "api=" + api }.Concat(entries.Select(e => "file=" + dest(e))).Concat(keepModel ? new[] { "file=" + ModelName } : new string[0]));
+            var lines = new List<string> { "api=" + api };
+            lines.AddRange(entries.Select(e => "file=" + dest(e)));
+            if (keepModel && modelSha != null) lines.Add("modelSha=" + modelSha);
+            if (keepModel) lines.Add("file=" + ModelName);
+            File.WriteAllLines(manifest, lines);
             foreach (var e in entries)
             {
                 string full = Path.Combine(dir, dest(e));
                 // fremde Datei, etwa aus einer Handinstallation: sichern statt überschreiben
-                if (File.Exists(full)) Move(full, Path.Combine(backup, "ersetzt", dest(e)), moved);
+                if (File.Exists(full)) Move(dir, full, Path.Combine(backup, "ersetzt", dest(e)), moved);
                 Directory.CreateDirectory(Path.GetDirectoryName(full));
                 // vor dem Entpacken vermerken: auch eine halb geschriebene Datei wird zurückgerollt
                 moved.Add(new KeyValuePair<string, string>(full, null));
@@ -333,47 +348,92 @@ static partial class Core
         }
     }
 
-    static void Move(string file, string to, List<KeyValuePair<string, string>> moved)
+    static void Move(string game, string file, string to, List<KeyValuePair<string, string>> moved)
     {
-        // Ziele liegen immer unter <Spielordner>\BackupDir\…; davor steht der Spielordner
-        int i = to.IndexOf("\\" + BackupDir + "\\", StringComparison.OrdinalIgnoreCase);
-        string game = i > 0 ? to.Substring(0, i + 1) : null; // mit \ am Ende, sonst wäre "E:" bei einem Spiel im Laufwerksstamm der aktuelle Ordner
-        if (game != null && (ThroughLink(game, file) || ThroughLink(game, to))) throw LinkError(ThroughLink(game, file) ? file : to);
+        if (ThroughLink(game, file)) throw LinkError(file);
+        if (ThroughLink(game, to)) throw LinkError(to);
         Directory.CreateDirectory(Path.GetDirectoryName(to));
-        File.Move(file, to);
+        if (Directory.Exists(file)) Directory.Move(file, to);
+        else File.Move(file, to);
         moved.Add(new KeyValuePair<string, string>(file, to));
     }
 
     // Fehlgeschlagene Installation: neue Dateien weg, alles Verschobene in umgekehrter Reihenfolge zurück
-    static void RollBack(string dir, List<KeyValuePair<string, string>> moved)
+    static bool RollBack(string dir, List<KeyValuePair<string, string>> moved)
     {
-        // nur wirklich Entpacktes löschen: noch nicht erreichte Pfade können fremde Dateien sein
-        string root = Path.GetFullPath(dir) + "\\";
-        try { DeleteFiles(dir, moved.Where(m => m.Value == null).Select(m => Path.GetFullPath(m.Key).Substring(root.Length)).ToList()); }
-        catch (Exception) { }
-        foreach (var m in Enumerable.Reverse(moved).Where(m => m.Value != null))
+        // Ein Pfad kann mehrmals belegt sein, etwa beim Zurückgeben einer getauschten DLL.
+        string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+        bool complete = true;
+        foreach (var m in Enumerable.Reverse(moved))
         {
             try
             {
-                if (File.Exists(m.Key)) File.Delete(m.Key);
+                if (m.Value == null)
+                {
+                    DeleteFiles(dir, new List<string> { Path.GetFullPath(m.Key).Substring(root.Length) });
+                    continue;
+                }
+                if (ThroughLink(dir, m.Key)) throw LinkError(m.Key);
+                if (ThroughLink(dir, m.Value)) throw LinkError(m.Value);
                 Directory.CreateDirectory(Path.GetDirectoryName(m.Key));
-                File.Move(m.Value, m.Key);
+                if (Directory.Exists(m.Value)) Directory.Move(m.Value, m.Key);
+                else File.Move(m.Value, m.Key);
             }
-            catch (Exception) { } // was nicht zurück kann, bleibt in der Sicherung
+            catch (Exception e)
+            {
+                complete = false;
+                Log("Zurückrollen fehlgeschlagen: " + m.Key + " aus " + m.Value + ": " + e.Message);
+            }
         }
+        return complete;
+    }
+
+    static string NextBackup(string dir)
+    {
+        string stamp = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        string backup = stamp;
+        for (int i = 1; Directory.Exists(backup); i++) backup = stamp + "-" + i.ToString("D3");
+        return backup;
+    }
+
+    static bool ValidDllName(string name)
+    {
+        return name != null && name.Length > 4 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+            && name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+            && !name.Equals(ModelName, StringComparison.OrdinalIgnoreCase)
+            && !name.Equals("nvngx.dll_dlssnr.dll", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static IEnumerable<KeyValuePair<string, string>> ChangedEffects(string dir, string effects)
+    {
+        effects = Path.GetFullPath(effects).TrimEnd('\\');
+        foreach (string file in Directory.EnumerateFiles(effects, "*", SearchOption.AllDirectories))
+        {
+            string rel = Path.Combine("reshade-shaders", file.Substring(effects.Length + 1));
+            string target = Path.Combine(dir, rel);
+            if (ThroughLink(dir, target)) throw LinkError(target);
+            if (File.Exists(target) && new FileInfo(file).Length == new FileInfo(target).Length && Sha256Of(file) == Sha256Of(target)) continue;
+            yield return new KeyValuePair<string, string>(file, rel);
+        }
+    }
+
+    public static string ReShadeConflict(string dir, Plan plan, string effects)
+    {
+        string name = plan.ReShadeMode == "via" ? "ReShade64.dll" : plan.ReShadeName;
+        if (ValidDllName(name) && !IsFree(dir, name, true)) return name;
+        return ChangedEffects(dir, effects).Select(f => f.Value).FirstOrDefault(rel => File.Exists(Path.Combine(dir, rel)));
     }
 
     // Liefert eine Zusammenfassung für die Anzeige. reshadeDll und effects nur bei ReShade "via" oder "separate".
     // others: Ordner der übrigen Spiele, aus denen F5 die Modell-Datei holen kann.
     public static string Install(string dir, Release latest, string package, Plan plan, string reshadeDll = null, string effects = null,
-        IEnumerable<string> others = null)
+        IEnumerable<string> others = null, bool removeReShade = false)
     {
-        if (plan.Proxy == null || plan.Proxy.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !plan.Proxy.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        if (!ValidDllName(plan.Proxy))
             throw new Exception(Lang.T("Ungültiger DLL-Name für OptiScaler: {0}", "Invalid DLL name for OptiScaler: {0}", plan.Proxy));
         bool withReShade = plan.ReShadeMode == "via" || plan.ReShadeMode == "separate";
         string reshadeName = plan.ReShadeMode == "via" ? "ReShade64.dll" : plan.ReShadeName;
-        if (withReShade && (reshadeName == null || reshadeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !reshadeName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(reshadeName, plan.Proxy, StringComparison.OrdinalIgnoreCase)))
+        if (withReShade && (!ValidDllName(reshadeName) || string.Equals(reshadeName, plan.Proxy, StringComparison.OrdinalIgnoreCase)))
             throw new Exception(Lang.T("Ungültiger DLL-Name für ReShade: {0}", "Invalid DLL name for ReShade: {0}", reshadeName));
         string running = RunningProcess(dir);
         if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
@@ -383,8 +443,7 @@ static partial class Core
         Proxy proxy = GetProxy(dir);
         CheckNotLoaded(proxy.File);
         string ini = Path.Combine(dir, "OptiScaler.ini");
-        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-        string backup = Path.Combine(dir, BackupDir, stamp);
+        string backup = NextBackup(dir);
         Directory.CreateDirectory(backup);
 
         string oldIni = null;
@@ -408,53 +467,116 @@ static partial class Core
         if (legacy) foreach (string f in ForeignDlls(dir)) CheckNotLoaded(f);
         // DLSS Unlocked kommt samt getauschter DLLs ganz in die Sicherung; bei anderen bleiben getauschte DLLs wie bisher
         var swaps = foreign == Legacy.Name ? new Dictionary<string, string>() : GetSwaps(dir, proxy);
-        bool ok = false;
+        var model = PinnedModel();
+        var summary = new List<string>();
+        UpdateReport report;
         try
         {
+            if (removeReShade) MoveReShade(dir, Path.Combine(backup, "ReShade"), moved);
             foreach (string dll in swaps.Keys)
             {
                 string to = Path.Combine(backup, "swap-" + Path.GetRandomFileName());
-                File.Move(dll, to);
+                Move(dir, dll, to, moved);
                 parked.Add(new KeyValuePair<string, string>(dll, to));
             }
 
             // Platz schaffen: altes ReShade weicht dem neuen, eine OptiScaler-DLL unter altem Namen und fremde Dateien am Zielnamen kommen in die Sicherung.
-            if (legacy) MoveForeign(dir, proxy.File, backup, moved, PinnedModel(), true);
+            if (legacy) MoveForeign(dir, proxy.File, backup, moved, model, true);
             if (withReShade)
-                foreach (string f in Directory.GetFiles(dir).Where(f => ProductOf(f) == "ReShade")) Move(f, Path.Combine(backup, "ReShade-alt", Path.GetFileName(f)), moved);
+                foreach (string f in Directory.GetFiles(dir).Where(f => ProductOf(f) == "ReShade")) Move(dir, f, Path.Combine(backup, "ReShade-alt", Path.GetFileName(f)), moved);
             if (proxy.File != null && File.Exists(proxy.File) && !string.Equals(Path.GetFileName(proxy.File), plan.Proxy, StringComparison.OrdinalIgnoreCase))
-                Move(proxy.File, Path.Combine(backup, "ersetzt", Path.GetFileName(proxy.File)), moved);
+                Move(dir, proxy.File, Path.Combine(backup, "ersetzt", Path.GetFileName(proxy.File)), moved);
             string target = Path.Combine(dir, plan.Proxy);
-            if (File.Exists(target) && ProductOf(target) != "OptiScaler") Move(target, Path.Combine(backup, "ersetzt", plan.Proxy), moved);
+            if (File.Exists(target) && ProductOf(target) != "OptiScaler") Move(dir, target, Path.Combine(backup, "ersetzt", plan.Proxy), moved);
 
             InstallZip(dir, package, plan.Api, plan.Proxy, backup, moved);
             Proxy after = GetProxy(dir);
             // "kleiner", nicht "ungleich": Release v0.1.38 liefert eine DLL mit Dateiversion 0.1.38.1
             if (after.File == null || after.Version < latest.Version || !string.Equals(Path.GetFileName(after.File), plan.Proxy, StringComparison.OrdinalIgnoreCase))
                 throw new Exception(Lang.T("Nach der Installation falsche Version oder falscher Name. Sicherung: {0}", "Wrong version or wrong name after the installation. Backup: {0}", backup));
-            ok = true;
-        }
-        finally
-        {
-            if (!ok) RollBack(dir, moved);
+
+            string newIni = File.Exists(ini) ? Latin1.GetString(File.ReadAllBytes(ini)) : null;
+            // Eine INI aus einem anderen Paket passt nicht zur neuen Vorlage: nur sichern, nicht übernehmen.
+            report = new UpdateReport
+            {
+                Source = latest.Source.Name, From = proxy.Version == null || before == null ? null : Short(proxy.Version), To = latest.Tag,
+                Date = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), Notes = latest.Notes, Page = latest.Page,
+                Template = oldTemplate != null
+            };
+            if (oldIni != null && newIni != null && before == latest.Source)
+            {
+                MergeResult m = MergeIni(oldIni, newIni, oldTemplate);
+                File.WriteAllBytes(ini, Latin1.GetBytes(m.Text));
+                report.Merged = true;
+                // LoadReshade setzt die App gleich danach selbst passend zum ReShade-Modus: kein eigener Wert
+                if (withReShade) m.Changes.RemoveAll(c => string.Equals(c.Section, "Plugins", StringComparison.OrdinalIgnoreCase) && string.Equals(c.Key, "LoadReshade", StringComparison.OrdinalIgnoreCase));
+                report.Changes = m.Changes;
+                int own = m.Changed + m.Kept;
+                if (own > 0) summary.Add(own == 1 ? Lang.T("1 eigener INI-Wert übernommen", "1 of your INI values kept") : Lang.T("{0} eigene INI-Werte übernommen", "{0} of your INI values kept", own));
+                int check = m.Changes.Count(c => c.Kind == "conflict" || c.Kind == "gone");
+                if (check > 0) summary.Add((check == 1 ? Lang.T("1 INI-Wert", "1 INI value") : Lang.T("{0} INI-Werte", "{0} INI values", check)) + " " + IniCheck);
+            }
+            else if (oldIni != null) summary.Add(Lang.T("alte INI gesichert in {0}, nicht übernommen", "old INI backed up in {0}, not kept", backup));
+            if (withReShade)
+            {
+                int replaced = 0;
+                Action<string, string> copy = (from, rel) =>
+                {
+                    string to = Path.Combine(dir, rel);
+                    if (ThroughLink(dir, to)) throw LinkError(to);
+                    if (File.Exists(to))
+                    {
+                        Move(dir, to, Path.Combine(backup, "ersetzt", rel), moved);
+                        replaced++;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    using (var input = File.OpenRead(from))
+                    using (var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write))
+                    {
+                        moved.Add(new KeyValuePair<string, string>(to, null));
+                        input.CopyTo(output);
+                    }
+                };
+                copy(reshadeDll, reshadeName);
+                // Über OptiScaler geladen braucht ReShade LoadReshade=true; getrennt würde es sonst doppelt geladen.
+                if (!SetLoadReshade(ini, plan.ReShadeMode == "via"))
+                    summary.Add(Lang.T("LoadReshade fehlt in der OptiScaler.ini, bitte im OptiScaler-Overlay prüfen", "LoadReshade is missing in OptiScaler.ini, please check it in the OptiScaler overlay"));
+                foreach (var f in ChangedEffects(dir, effects)) copy(f.Key, f.Value);
+                if (replaced > 0) summary.Add(Lang.T("Ersetzte ReShade-Dateien gesichert in {0}", "Replaced ReShade files backed up in {0}", Path.Combine(backup, "ersetzt")));
+                string reshadeIni = Path.Combine(dir, "ReShade.ini");
+                if (!File.Exists(reshadeIni))
+                {
+                    moved.Add(new KeyValuePair<string, string>(reshadeIni, null));
+                    // SkipLoadingDisabledEffects: ReShade kompiliert nur die Effekte des Presets, installiert bleiben alle
+                    File.WriteAllText(reshadeIni, "[GENERAL]\r\nEffectSearchPaths=.\\reshade-shaders\\Shaders\\**\r\nTextureSearchPaths=.\\reshade-shaders\\Textures\\**\r\nSkipLoadingDisabledEffects=1\r\n");
+                }
+                summary.Add(Lang.T("ReShade als {0} installiert", "ReShade installed as {0}", reshadeName));
+            }
+
             foreach (var s in parked)
             {
-                // Neue Release-DLL wird zum neuen Original, damit Zurückholen sie wiederherstellt.
                 if (File.Exists(s.Key))
                 {
-                    if (ok)
-                    {
-                        string original = swaps[s.Key]; // Namen der vorhandenen Sicherung behalten
-                        File.Delete(original);
-                        File.Move(s.Key, original);
-                    }
-                    else File.Delete(s.Key);
+                    // Bei einem späteren Fehler muss auch das bisherige Original zurück.
+                    string original = swaps[s.Key];
+                    if (File.Exists(original)) Move(dir, original, Path.Combine(backup, "alt", Path.GetRandomFileName()), moved);
+                    Move(dir, s.Key, original, moved);
                 }
-                File.Move(s.Value, s.Key);
-                // Aktuelles Datum, sonst gilt sie beim nächsten Update nicht mehr als getauscht.
+                Move(dir, s.Value, s.Key, moved);
                 File.SetLastWriteTime(s.Key, DateTime.Now);
             }
-            if (!ok && oldIni != null) File.Copy(iniBackup, ini, true);
+            if (newIni != null)
+            {
+                if (File.Exists(template)) Move(dir, template, Path.Combine(backup, "alt", "template.ini"), moved);
+                moved.Add(new KeyValuePair<string, string>(template, null));
+                File.WriteAllBytes(template, Latin1.GetBytes(newIni));
+            }
+        }
+        catch (Exception e)
+        {
+            if (!RollBack(dir, moved))
+                throw new IOException(e.Message + Lang.T(" Wiederherstellung unvollständig. Sicherung: {0}", " Restore incomplete. Backup: {0}", backup), e);
+            throw;
         }
         // Alte Paketdateien werden nur für das Zurückrollen gebraucht
         try { if (Directory.Exists(Path.Combine(backup, "alt"))) Directory.Delete(Path.Combine(backup, "alt"), true); }
@@ -463,48 +585,12 @@ static partial class Core
         try { if (!Directory.EnumerateFileSystemEntries(backup).Any()) Directory.Delete(backup); }
         catch (Exception) { } // bleibt leer liegen, die Installation ist fertig
 
-        var summary = new List<string>();
-        string newIni = File.Exists(ini) ? Latin1.GetString(File.ReadAllBytes(ini)) : null;
-        if (newIni != null) File.WriteAllBytes(template, Latin1.GetBytes(newIni));
-        // Eine INI aus einem anderen Paket passt nicht zur neuen Vorlage: nur sichern, nicht übernehmen.
-        var report = new UpdateReport
-        {
-            Source = latest.Source.Name, From = proxy.Version == null || before == null ? null : Short(proxy.Version), To = latest.Tag,
-            Date = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), Notes = latest.Notes, Page = latest.Page,
-            Backup = Directory.Exists(backup) ? backup : null, Template = oldTemplate != null
-        };
-        if (oldIni != null && newIni != null && before == latest.Source)
-        {
-            MergeResult m = MergeIni(oldIni, newIni, oldTemplate);
-            File.WriteAllBytes(ini, Latin1.GetBytes(m.Text));
-            report.Merged = true;
-            // LoadReshade setzt die App gleich danach selbst passend zum ReShade-Modus: kein eigener Wert
-            if (withReShade) m.Changes.RemoveAll(c => string.Equals(c.Section, "Plugins", StringComparison.OrdinalIgnoreCase) && string.Equals(c.Key, "LoadReshade", StringComparison.OrdinalIgnoreCase));
-            report.Changes = m.Changes;
-            int own = m.Changed + m.Kept;
-            if (own > 0) summary.Add(own == 1 ? Lang.T("1 eigener INI-Wert übernommen", "1 of your INI values kept") : Lang.T("{0} eigene INI-Werte übernommen", "{0} of your INI values kept", own));
-            int check = m.Changes.Count(c => c.Kind == "conflict" || c.Kind == "gone");
-            if (check > 0) summary.Add((check == 1 ? Lang.T("1 INI-Wert", "1 INI value") : Lang.T("{0} INI-Werte", "{0} INI values", check)) + " " + IniCheck);
-        }
-        else if (oldIni != null) summary.Add(Lang.T("alte INI gesichert in {0}, nicht übernommen", "old INI backed up in {0}, not kept", backup));
+        report.Backup = Directory.Exists(backup) ? backup : null;
         // Bericht für „Änderungen anzeigen“; scheitert das Schreiben, ist die Installation trotzdem fertig
         try { SaveReport(dir, report); } catch (Exception e) { Log("Bericht nicht gespeichert: " + e.Message); }
-        if (withReShade)
-        {
-            File.Copy(reshadeDll, Path.Combine(dir, reshadeName), true);
-            // Über OptiScaler geladen braucht ReShade LoadReshade=true; getrennt würde es sonst doppelt geladen.
-            if (!SetLoadReshade(ini, plan.ReShadeMode == "via"))
-                summary.Add(Lang.T("LoadReshade fehlt in der OptiScaler.ini, bitte im OptiScaler-Overlay prüfen", "LoadReshade is missing in OptiScaler.ini, please check it in the OptiScaler overlay"));
-            CopyTree(effects, Path.Combine(dir, "reshade-shaders"));
-            string reshadeIni = Path.Combine(dir, "ReShade.ini");
-            if (!File.Exists(reshadeIni))
-                // SkipLoadingDisabledEffects: ReShade kompiliert nur die Effekte des Presets, installiert bleiben alle
-                File.WriteAllText(reshadeIni, "[GENERAL]\r\nEffectSearchPaths=.\\reshade-shaders\\Shaders\\**\r\nTextureSearchPaths=.\\reshade-shaders\\Textures\\**\r\nSkipLoadingDisabledEffects=1\r\n");
-            summary.Add(Lang.T("ReShade als {0} installiert", "ReShade installed as {0}", reshadeName));
-        }
         if (parked.Count > 0) summary.Add(parked.Count == 1 ? Lang.T("1 getauschte DLL behalten", "1 swapped DLL kept") : Lang.T("{0} getauschte DLLs behalten", "{0} swapped DLLs kept", parked.Count));
-        string model = ModelStep(PinnedModel(), dir, others ?? new string[0]);
-        if (model != null) summary.Add(model);
+        string modelNote = ModelStep(model, dir, others ?? new string[0]);
+        if (modelNote != null) summary.Add(modelNote);
         return string.Join(", ", summary);
     }
 
@@ -757,7 +843,7 @@ static partial class Core
         string[] needles = { "d3d12.dll", "d3d11.dll", "vulkan-1.dll" }; // gleiche Reihenfolge wie Apis
         var found = new bool[3];
         bool imported = false;
-        foreach (string f in ApiFiles(dir).Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !NotTheGame.IsMatch(f)))
+        foreach (string f in ApiFiles(dir).Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
             foreach (string dll in PeImports(f, false).Concat(PeImports(f, true)))
             {
                 int i = Array.IndexOf(needles, dll.ToLowerInvariant());
@@ -859,6 +945,7 @@ static partial class Core
         {
             string name = Path.GetFileName(f).ToLowerInvariant();
             if (!(name.EndsWith(".exe") || name.EndsWith(".dll")) || ApiForeign.Any(name.StartsWith)) continue;
+            if (name.EndsWith(".exe") && NotTheGame.IsMatch(f)) continue;
             if (FileVersionInfo.GetVersionInfo(f).ProductName == "OptiScaler") continue; // unsere eigene DLL zählt nicht
             yield return f;
         }
@@ -898,6 +985,8 @@ static partial class Core
             check(string.Join(",", DetectApis(tmp)) == "DX12", "Crash-Reporter zählt: " + string.Join(",", DetectApis(tmp)));
             File.WriteAllBytes(Path.Combine(tmp, "spiel.exe"), FakePe("kernel32.dll", false));
             check(string.Join(",", DetectApis(tmp)) == "Vulkan", "Textsuche als Rückfall fehlt: " + string.Join(",", DetectApis(tmp)));
+            File.WriteAllBytes(Path.Combine(tmp, "CrashReporter.exe"), FakePe("d3d12.dll", false));
+            check(string.Join(",", DetectApis(tmp)) == "Vulkan", "Crash-Reporter zählt bei der Textsuche");
             Directory.CreateDirectory(Path.Combine(tmp, "D3D12"));
             File.WriteAllText(Path.Combine(tmp, @"D3D12\D3D12Core.dll"), "x");
             File.WriteAllBytes(Path.Combine(tmp, "spiel.exe"), FakePe("d3d11.dll", false));
@@ -1079,12 +1168,21 @@ static partial class Core
     {
         string running = RunningProcess(dir);
         if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
+        // vor MoveOldBackups: ohne ReShade bleibt der Ordner unangetastet
         if (FindReShade(dir) == null) throw new Exception(Lang.T("Kein ReShade in diesem Ordner.", "No ReShade in this folder."));
         MoveOldBackups(dir);
-        string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"), "ReShade");
+        string backup = Path.Combine(NextBackup(dir), "ReShade");
+        var moved = new List<KeyValuePair<string, string>>();
+        try { MoveReShade(dir, backup, moved); }
+        catch { RollBack(dir, moved); throw; }
+        return Lang.T("ReShade entfernt ({0} Einträge), gesichert in {1}", "ReShade removed ({0} entries), backed up in {1}", moved.Count, backup);
+    }
+
+    static void MoveReShade(string dir, string backup, List<KeyValuePair<string, string>> moved)
+    {
+        if (FindReShade(dir) == null) throw new Exception(Lang.T("Kein ReShade in diesem Ordner.", "No ReShade in this folder."));
         if (ThroughLink(dir, Path.Combine(backup, "x"))) throw LinkError(backup);
         Directory.CreateDirectory(backup);
-        int moved = 0;
         foreach (string f in Directory.GetFiles(dir))
         {
             string name = Path.GetFileName(f);
@@ -1093,14 +1191,10 @@ static partial class Core
             bool settings = name.StartsWith("ReShade", StringComparison.OrdinalIgnoreCase)
                 && (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".log", StringComparison.OrdinalIgnoreCase));
             bool addon = name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase);
-            if (dll || settings || addon) { File.Move(f, Path.Combine(backup, name)); moved++; }
+            if (dll || settings || addon) Move(dir, f, Path.Combine(backup, name), moved);
         }
         foreach (string d in Directory.GetDirectories(dir, "reshade-shaders*"))
-        {
-            Directory.Move(d, Path.Combine(backup, Path.GetFileName(d)));
-            moved++;
-        }
-        return Lang.T("ReShade entfernt ({0} Einträge), gesichert in {1}", "ReShade removed ({0} entries), backed up in {1}", moved, backup);
+            Move(dir, d, Path.Combine(backup, Path.GetFileName(d)), moved);
     }
 
     static bool IsDll(string name)
@@ -1211,7 +1305,7 @@ static partial class Core
         if (foreign == null) throw new Exception(Lang.T("Keine Installation von OptiScaler in diesem Ordner.", "No OptiScaler installation in this folder."));
         foreach (string f in ForeignDlls(dir)) CheckNotLoaded(f);
         MoveOldBackups(dir);
-        string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        string backup = NextBackup(dir);
         var moved = new List<KeyValuePair<string, string>>();
         try { MoveForeign(dir, null, backup, moved, model ?? PinnedModel(), false); }
         catch (Exception) { RollBack(dir, moved); throw; }
@@ -1245,7 +1339,7 @@ static partial class Core
         if (proxyFile != null) files.Add(proxyFile);
         if (!keepModel) files.Add(Path.Combine(dir, ModelName));
         var rel = files.Where(File.Exists).Select(f => Path.GetFullPath(f).Substring(root.Length)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (string f in rel) Move(Path.Combine(dir, f), Path.Combine(backup, "altbestand", f), moved);
+        foreach (string f in rel) Move(dir, Path.Combine(dir, f), Path.Combine(backup, "altbestand", f), moved);
         DeleteFiles(dir, rel); // räumt nur noch leere Ordner weg
     }
 
@@ -1322,7 +1416,7 @@ static partial class Core
             DeleteFiles(game, new List<string> { @"OptiScaler\opfer.dll" });
             check(File.Exists(Path.Combine(outside, "opfer.dll")), "Löschen ging durch einen Ordner-Link");
             bool refused = false;
-            try { Move(Path.Combine(link, "opfer.dll"), Path.Combine(game, BackupDir, "1", "opfer.dll"), new List<KeyValuePair<string, string>>()); }
+            try { Move(game, Path.Combine(link, "opfer.dll"), Path.Combine(game, BackupDir, "1", "opfer.dll"), new List<KeyValuePair<string, string>>()); }
             catch (Exception) { refused = true; }
             check(refused && File.Exists(Path.Combine(outside, "opfer.dll")), "Verschieben ging durch einen Ordner-Link");
             check(!Walk(game, "*.dlsss", 8, false).Any() && Walk(game, "*.dlsss", 8).Any(), "Suche folgt dem Ordner-Link");
@@ -1413,14 +1507,18 @@ static partial class Core
         CheckNotLoaded(GetProxy(dir).File);
 
         MoveOldBackups(dir);
-        string backup = Path.Combine(dir, BackupDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        string backup = NextBackup(dir);
         Directory.CreateDirectory(backup);
         string ini = Path.Combine(dir, "OptiScaler.ini");
         if (File.Exists(ini)) File.Copy(ini, Path.Combine(backup, "OptiScaler.ini"));
 
-        ModelRescue(model ?? PinnedModel(), dir);
-        string api;
-        DeleteFiles(dir, ReadManifest(dir, out api));
+        string api, modelSha;
+        var files = ReadManifest(dir, out api, out modelSha);
+        string actual = ModelRescue(model ?? PinnedModel(), dir);
+        // Alte Listen belegen nicht, welche Fassung die App selbst eingesetzt hat.
+        if (actual == null || !string.Equals(actual, modelSha, StringComparison.OrdinalIgnoreCase))
+            files.RemoveAll(f => string.Equals(f, ModelName, StringComparison.OrdinalIgnoreCase));
+        DeleteFiles(dir, files);
         File.Delete(Path.Combine(dir, Manifest));
         // Modell-Dateien, die frühere Fassungen der App beiseitegelegt haben; kein Paket kennt sie
         foreach (string aside in new[] { Path.Combine(dir, ModelName + ".ungeprueft"), Path.Combine(dir, "OptiScaler", "streamline", ModelName + ".ungeprueft"),

@@ -33,26 +33,26 @@ belongs to a mod, so game DLLs such as the Windows `dbghelp.dll` stay.
 
 ## Model file
 
-What the app downloads from [RankFTW/rhi-repo](https://github.com/RankFTW/rhi-repo/releases):
+What the app downloads from [janblade/dlssnr-runtimes](https://github.com/janblade/dlssnr-runtimes/releases):
 
-- RTX 50: the newest NVIDIA original, from releases tagged `dlssnr-<version>-nvidia` (currently
-  310.9.16).
-- RTX 20, 30 and 40: the modified 310.9.16 from release `dlssnr-310.9.16`, the version F5's
-  [guide](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass/blob/main/INSTALL-DLSSNR.md)
+- RTX 50: the newest NVIDIA original, from packages named `nvngx_dlssnr_<version>-nvidia.zip`
+  (currently 310.9.16).
+- RTX 20, 30 and 40: the modified 310.9.16 by ShortFuse from `nvngx_dlssnr_310.9.16-shortfuse.zip`,
+  the version F5's [guide](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass/blob/main/INSTALL-DLSSNR.md)
   names for these cards.
 - AMD, Intel or an unrecognised card: nothing.
 
 Checks before a download goes into the model store:
 
-1. The ZIP must match the SHA-256 GitHub reports for it. The same file name must also keep the
-   checksum it had on the first download (`pakete.sha256`), so a silently replaced release is refused.
+1. The ZIP must match the SHA-256 GitHub reports for it. The same file name in the same repo must
+   also keep the checksum it had on the first download (`pakete.sha256`), so a silently replaced release is refused.
 2. The ZIP must hold exactly one `nvngx_dlssnr.dll` of at most 1 GB. The app unpacks only that file,
    under a name of its own.
 3. The modified version is accepted only if its SHA-256 is in the app's list. It has no NVIDIA
    signature, so a new modified version needs an app update.
 4. An NVIDIA original is accepted if its SHA-256 is in the list, or if Windows confirms a valid
    Authenticode signature from NVIDIA Corporation (revocation of the whole chain checked online; no
-   answer means rejected) and the file details say DLSSNR with the version from the release tag.
+   answer means rejected) and the file details say DLSSNR with the version from the package name.
    Newer originals therefore work without an app update; their checksum goes into
    `modell\nvidia-signiert.txt`.
 
@@ -98,21 +98,46 @@ rights each time and applies after the game restarts. Driver presets are written
 
 | When | Where | What is sent |
 |---|---|---|
-| Start and every update check | `api.github.com`, `raw.githubusercontent.com` | nothing about you: latest releases, DLL list, block list |
+| Start and every update check | `api.github.com`, `raw.githubusercontent.com` | nothing about you: latest releases, DLL list, block list, latest release of this app |
 | Start and every update check | `reshade.me` | nothing about you: latest ReShade version |
 | Once per game folder outside Steam, and "Reassign cover images" | `store.steampowered.com` | the game's name, to find its Steam ID and cover |
 | Start, per game without a cover | `cdn.cloudflare.steamstatic.com` | the game's Steam ID |
 | Dialog for matching a game to Steam | `store.steampowered.com` | the prefilled name and what you type |
 | Install, update | `github.com`, `raw.githubusercontent.com`, `reshade.me` and GitHub's download servers | nothing about you: packages, DLLs, ReShade setup, effect packs |
-| F5 install into a game without a model file, "Download newest" | `api.github.com`, `github.com` and GitHub's download servers | nothing about you: rhi-repo releases and the model file |
-| Clicking a GitHub link or "Source rhi-repo" | `github.com` (browser) | nothing about you |
+| F5 install into a game without a model file, "Download newest" | `api.github.com`, `github.com` and GitHub's download servers | nothing about you: dlssnr-runtimes releases and the model file |
+| "Install and restart" for an app update | `github.com` and GitHub's download servers | nothing about you: the new `OptiScaler-Hub.exe` |
+| Clicking a GitHub link or "Source dlssnr-runtimes" | `github.com` (browser) | nothing about you |
 | "Auf Deutsch übersetzen" (German interface only) | `translate.google.com` (browser) | the release notes |
 
 The background check is a scheduled task for your user account. It runs at sign-in and every 6
-hours, without administrator rights and only with a network connection, and shows at most two
-notifications (new OptiScaler version, new DLSS files). It registers the protocol `optiscaler-hub:`
+hours, without administrator rights and only with a network connection, and shows at most three
+notifications (new OptiScaler version, new DLSS files, new version of this app). It never installs
+anything. It registers the protocol `optiscaler-hub:`
 so a click on a notification opens the app. The task points to the running exe; moving the exe and
 starting it again updates the task. Switching the check off removes the task and the protocol.
+
+## App updates
+
+The app compares its own version with the latest release of
+[Pantix96/OptiScaler-Hub](https://github.com/Pantix96/OptiScaler-Hub/releases). Only tags like
+`v1.6.0` with an asset named `OptiScaler-Hub.exe` count. A locally built exe (version 0.0.0) does
+not look for updates. After you confirm, the app
+
+1. downloads the exe as `OptiScaler-Hub-<tag>.exe` into the data folder and checks it against the
+   SHA-256 GitHub lists for the asset. The checksum is remembered in `pakete.sha256`, so a release
+   asset that is later replaced with a different file is refused;
+2. reads the name and version from the file without running it. Both must match the release;
+3. copies the new exe next to the running one and checks the copy, then renames the running exe to
+   `<name>.exe.update-backup` and the copy to `<name>.exe`, and starts it. If a step fails, the old
+   exe goes back. The new exe waits until the old process has ended and deletes the backup once its
+   window is open, and only if the backup is an older version of this app. A file with the backup's
+   name that is not an older version of this app stops the update before anything changes.
+
+If the new exe exits within 3 seconds of starting (for example because an antivirus removed it),
+the old exe goes back as well. The exe is not code-signed, so an antivirus may hold or remove the new
+file; the error message then says that the old version stays, or where its backup is if it could not
+be put back. Swapping the files takes two renames. A power cut between them leaves the old version
+as `<name>.exe.update-backup`; renaming it back restores the app.
 
 ## Removing the app
 
@@ -136,7 +161,7 @@ folder and change no real game folders.
 
 - `tests\regress.ps1`: command-line regression with real packages in throwaway folders. A run uses
   about 8 of the 60 GitHub API requests allowed per hour without sign-in, and downloads the model
-  files once (about 380 MB). The DLSS Enabler case runs only if `OSHUB_TEST_ENABLER` points to a
+  files once (about 390 MB). The DLSS Enabler case runs only if `OSHUB_TEST_ENABLER` points to a
   real `version.dll` of DLSS Enabler.
 - `tests\shots.ps1`: UI smoke test through UI Automation; reads the real game list without changing
   it and saves screenshots to `tests\out`.

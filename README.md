@@ -54,7 +54,7 @@ folder. Nothing is deleted, and the app starts nothing from the other tool.
 ### Model file for Neural Rendering
 
 F5 needs `nvngx_dlssnr.dll`. When you install F5, the app
-downloads the right one for your card from [RankFTW/rhi-repo](https://github.com/RankFTW/rhi-repo/releases):
+downloads the right one for your card from [janblade/dlssnr-runtimes](https://github.com/janblade/dlssnr-runtimes/releases):
 the NVIDIA original for RTX 50, the modified version for RTX 20, 30 and 40. It accepts the NVIDIA
 original only with a valid NVIDIA signature and the modified version only with a known checksum.
 You can also download it with "Download newest" in Settings, or pick your own file. A model file
@@ -84,6 +84,15 @@ DLSS game, with or without OptiScaler. The DLSS indicator shows the running DLSS
 Off by default. If you switch it on in Settings, the app checks for new
 versions at sign-in and every 6 hours and shows a Windows notification.
 
+### App updates
+
+At every start and with "Check for updates" the app asks GitHub whether a newer version of itself
+is out. If there is one, an "Update" button appears next to the app name. It shows what is new and
+installs only after you confirm: the app downloads the new exe, checks its checksum, name and
+version, puts it in place of the old one and restarts. If the exe sits in a folder the app cannot
+write to, such as `Program Files`, it opens the release page instead. Details:
+[DETAILS.md](DETAILS.md#app-updates).
+
 ## Network and data
 
 The app has no server, no account and no telemetry. It talks directly to these services, and each of
@@ -91,7 +100,7 @@ them sees your IP address:
 
 | Service | What for | What it learns about you |
 |---|---|---|
-| GitHub | F5 releases, DLL list and block list, model file from rhi-repo | nothing |
+| GitHub | F5 releases, DLL list and block list, model file from dlssnr-runtimes, new versions of this app | nothing |
 | reshade.me | ReShade version and setup | nothing |
 | Steam store | covers and Steam IDs | names of your games that have no Steam ID |
 | Google Translate (browser, German interface only) | translating release notes | the release notes |
@@ -133,7 +142,7 @@ a release. Tests and other notes are in [DETAILS.md](DETAILS.md#development).
   files and block list.
 - [reshade.me](https://reshade.me) (ReShade, BSD 3-Clause) and the effect packs of
   [crosire/reshade-shaders](https://github.com/crosire/reshade-shaders/tree/list), each under its own licence.
-- [RankFTW/rhi-repo](https://github.com/RankFTW/rhi-repo) (no licence stated): the model file `nvngx_dlssnr.dll`.
+- [janblade/dlssnr-runtimes](https://github.com/janblade/dlssnr-runtimes) (no licence stated): the model file `nvngx_dlssnr.dll`.
 - Steam (Valve): game names and covers, shown only on your PC.
 
 No code was taken from [DLSS Updater](https://github.com/Recol/DLSS-Updater) (AGPL-3.0). How driver
@@ -146,7 +155,7 @@ this repository and stay under their authors' terms. The background image was ge
 ChatGPT.
 
 `nvngx_dlssnr.dll` is proprietary NVIDIA software. This project neither ships nor modifies it, and
-the copy on rhi-repo may disappear at any time. The modified version does not come from NVIDIA, and
+the copy on dlssnr-runtimes may disappear at any time. The modified version does not come from NVIDIA, and
 using it may violate NVIDIA's licence terms.
 
 OptiScaler Hub is a non-commercial hobby project. It is not affiliated with or endorsed by the
