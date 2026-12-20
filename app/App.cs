@@ -70,6 +70,7 @@ class GameRow : INotifyPropertyChanged
 
     public bool Outdated { get { return !Missing && Installed != null && Latest != null && Installed < Latest; } }
     public bool Absent { get { return !Missing && Installed == null; } }
+    public bool BySetup { get { return Foreign == Core.SetupName; } } // vom F5-Setup eingerichtet: der Hub ändert hier nichts
 
     public string StatusText
     {
@@ -77,6 +78,7 @@ class GameRow : INotifyPropertyChanged
         {
             if (Working) return WorkText;
             if (Missing) return Lang.T("Ordner fehlt", "Folder missing");
+            if (BySetup) return Lang.T("Vom F5-Setup installiert", "Installed by the F5 setup");
             if (Absent) return Foreign != null ? Lang.T("Fremde Installation", "Third-party installation") : Lang.T("Nicht installiert", "Not installed");
             if (Unchecked) return Lang.T("Nicht geprüft", "Not checked");
             if (Latest == null) return Lang.T("Installiert", "Installed");
@@ -96,7 +98,14 @@ class GameRow : INotifyPropertyChanged
     // Kante in Ruhe: mit Update gedämpft bernsteinfarben, sonst weiß 13 %
     public Brush EdgeBrush { get { return PillLoad ? AmberEdge : Edge; } }
     public string UpdateHint { get { return Outdated ? Core.Short(Installed) + " → " + Core.Short(Latest) : null; } }
-    public string SourceText { get { return Source != null ? Source.Name : Foreign != null ? Lang.T("Fremde Installation (nicht von dieser App)", "Third-party installation (not from this app)") : Lang.T("Kein Paket", "No package"); } }
+    public string SourceText
+    {
+        get
+        {
+            return BySetup ? Lang.T("OptiScaler-F5-Setup (erst dort entfernen)", "OptiScaler-F5 setup (remove it there first)")
+                : Source != null ? Source.Name : Foreign != null ? Lang.T("Fremde Installation (nicht von dieser App)", "Third-party installation (not from this app)") : Lang.T("Kein Paket", "No package");
+        }
+    }
     // Technik-Marken unter dem Namen (Kürzel und Punktfarbe), aus dem DLL-Scan; Streamline zählt zu DLSS
     public List<KeyValuePair<string, Brush>> Techs { get; set; }
     public static List<KeyValuePair<string, Brush>> TechMarks(IEnumerable<string> found)
@@ -108,8 +117,8 @@ class GameRow : INotifyPropertyChanged
     public string LauncherText { get { return AppText.TabText(Launcher); } }
 
     // Kapsel unter dem Bild: „Installieren“ und „Laden“ handeln, sonst zeigt sie nur den Stand
-    public bool PillInstall { get { return !Working && Absent && AnyRelease; } }
-    public bool PillLoad { get { return !Working && !Missing && !PillInstall && (Outdated || DllUpdates > 0); } }
+    public bool PillInstall { get { return !Working && Absent && AnyRelease && !BySetup; } }
+    public bool PillLoad { get { return !Working && !Missing && !PillInstall && (Outdated && !BySetup || DllUpdates > 0); } }
     public bool PillActive { get { return PillLoad || PillInstall; } }
     public Visibility PillVisibility { get { return PillActive ? Visibility.Visible : Visibility.Collapsed; } }
     public bool CanPill { get { return !PillActive || CanInstall; } }
@@ -160,18 +169,20 @@ class GameRow : INotifyPropertyChanged
     public Visibility CardVisibility { get { return Hidden ? Visibility.Collapsed : Visibility.Visible; } }
     public bool CanAct { get { return !Busy; } }
     public bool CanInstall { get { return !Busy && !Checking; } }
-    public bool CanSwitch { get { return CanInstall && AnyRelease && (Source != null || Installed != null); } }
+    public bool CanSwitch { get { return CanInstall && AnyRelease && !BySetup && (Source != null || Installed != null); } }
     public bool GameUpdated; // Steam-buildid weicht von der bei der letzten Installation ab
     public string NoteText
     {
         get
         {
-            return Error != "" ? Error : Note != "" ? Note : GameUpdated && Installed != null ? Lang.T("Spiel wurde seit der Installation aktualisiert", "Game was updated since installation")
+            return Error != "" ? Error : Note != "" ? Note
+                : Foreign == Core.SetupName ? Lang.T("Mit dem OptiScaler-F5-Setup installiert. OptiScaler installieren, aktualisieren und entfernen nur über das Setup; zum Wechseln dort erst „Remove“ wählen. DLSS-, FSR- und XeSS-Dateien des Spiels kann der Hub weiter aktualisieren.", "Installed with the OptiScaler-F5 setup. Install, update and remove OptiScaler only through the setup; to switch, choose “Remove” there first. The Hub can still update the game's DLSS, FSR and XeSS files.")
+                : GameUpdated && Installed != null ? Lang.T("Spiel wurde seit der Installation aktualisiert", "Game was updated since installation")
                 : Absent && NoUpscaler && (Techs == null || Techs.Count == 0) ? Lang.T("Kein DLSS/FSR/XeSS gefunden (kann eingebaut sein)", "No DLSS/FSR/XeSS found (may be built in)") : ""; // widerspräche sonst den Marken
         }
     }
     public Visibility NoteVisibility { get { return NoteText == "" ? Visibility.Collapsed : Visibility.Visible; } }
-    public Brush NoteBrush { get { return Error != "" ? Red : Note.Contains(Core.DlssnrMissing) || Note.Contains(Core.IniCheck) || Note.Contains(Core.ModelUnchecked) ? Amber : Muted; } }
+    public Brush NoteBrush { get { return Error != "" ? Red : Note == "" && Foreign == Core.SetupName || Note.Contains(Core.DlssnrMissing) || Note.Contains(Core.IniCheck) || Note.Contains(Core.ModelUnchecked) ? Amber : Muted; } }
 
     public event PropertyChangedEventHandler PropertyChanged;
     public void Changed() { if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs(string.Empty)); }
@@ -205,7 +216,7 @@ class GameRow : INotifyPropertyChanged
     public string MainApi { get { return Priority.FirstOrDefault(a => Apis != null && Apis.Contains(a)); } }
     public Visibility CustomCoverVisibility { get { return CustomCover == null && !Picked ? Visibility.Collapsed : Visibility.Visible; } }
     public bool Picked; // Bild und Name aus der Store-Suche oder vom Nutzer gewählt
-    public bool CanUninstall { get { return CanInstall && (Source != null || Foreign != null); } }
+    public bool CanUninstall { get { return CanInstall && !BySetup && (Source != null || Foreign != null); } }
     public bool HasIni { get; private set; } // in Read gesetzt: der Getter liefe sonst bei jeder Bindung aufs Laufwerk
     public bool CanFrameGen { get { return !Busy && !Working && HasIni; } }
     public bool HasDir { get { return !Missing; } }
@@ -310,16 +321,29 @@ partial class MainView
     readonly FrameworkElement gamesPage, settingsPage, gamePage;
     readonly StackPanel tabs, libraryList, gameTabs, gameTabHost;
     string activeTab; // gewählter Reiter, null = „Alle“
+    string query = "", letter; // Namenssuche und Anfangsbuchstabe (null = alle) der Spieleliste
+    readonly TextBox gameSearch;
+    readonly TextBlock gameSearchHint;
+    readonly Button gameSearchClear, letterButton, filterReset;
+    readonly ScrollViewer settingsScroll;
+    readonly Panel settingsNav;
+    Button settingsPinned; // per Klick gewählter Bereich: bleibt markiert, solange der Bildlauf am Sprungziel steht (die letzten Abschnitte erreichen den oberen Rand nicht)
+    double settingsPinnedAt;
     // Spielseite: das offene Spiel (sonst null), sein gewählter Reiter und was der Reiter bei jeder Änderung des Spiels nachzieht
     GameRow page;
     string gameTab = "overview"; // overview, optiscaler, dlls, driver, more
     Action gameRefresh;
-    Func<bool> gameDirty; // Reiter OptiScaler oder Treiber: true bei ungespeicherten Änderungen
+    Func<bool> gameDirty; // Reiter Grafik oder NVIDIA-Treiber: true bei ungespeicherten Änderungen
+    Func<Task> gameSave; // speichert den Reiter (Leiste und Strg+S), null = Reiter ohne Speichern
+    Func<bool> gameCanSave; // Speichern gerade möglich, null = immer
     readonly Button gameBack;
     readonly TextBlock gameSub;
     readonly Grid statusInfo; // Feld „Status“ der Spielseite
     readonly WrapPanel fileMarks; // Feld „Erkannte Dateien“
     readonly ScrollViewer gameTabContent;
+    readonly TextBlock saveBarText;
+    readonly Border saveBar; // feste Leiste unter dem Reiter, solange er ungespeicherte Änderungen hat
+    readonly Button saveButton;
     State state;
     Dictionary<Source, Release> latest = new Dictionary<Source, Release>();
     bool busy, scanning;
@@ -368,6 +392,24 @@ partial class MainView
         selectText = Find<TextBlock>("SelectText");
         selectRunButton = Find<Button>("SelectRunButton");
         countBar = Find<FrameworkElement>("CountBar");
+        gameSearch = Find<TextBox>("GameSearch");
+        gameSearchHint = Find<TextBlock>("GameSearchHint");
+        gameSearchClear = Find<Button>("GameSearchClear");
+        letterButton = Find<Button>("LetterButton");
+        filterReset = Find<Button>("FilterReset");
+        gameSearch.TextChanged += (s, e) => { query = gameSearch.Text; SyncSearch(); ApplyTab(); };
+        settingsScroll = Find<ScrollViewer>("SettingsScroll");
+        settingsNav = Find<Panel>("SettingsNav");
+        settingsScroll.ScrollChanged += (s, e) => SyncSettingsNav();
+        // schmales Fenster: keine Bereichsliste, die Abschnitte bekommen die ganze Breite
+        var navColumn = Find<ColumnDefinition>("SettingsNavColumn");
+        var navCard = Find<FrameworkElement>("SettingsNavCard");
+        Find<FrameworkElement>("SettingsPage").SizeChanged += (s, e) =>
+        {
+            bool wideNav = e.NewSize.Width >= 900;
+            navColumn.Width = new GridLength(wideNav ? 252 : 0);
+            navCard.Visibility = wideNav ? Visibility.Visible : Visibility.Collapsed;
+        };
         selectBar = Find<FrameworkElement>("SelectBar");
         allBar = Find<FrameworkElement>("AllBar");
         head = Find<FrameworkElement>("Head");
@@ -407,6 +449,18 @@ partial class MainView
         gameTabs = Find<StackPanel>("GameTabs");
         gameTabHost = Find<StackPanel>("GameTabHost");
         gameTabContent = Find<ScrollViewer>("GameTabContent");
+        // Mausrad über einer geschlossenen Auswahlliste scrollt die Seite statt still den Wert zu ändern (WPF wechselt sonst die Auswahl)
+        EventManager.RegisterClassHandler(typeof(ComboBox), UIElement.PreviewMouseWheelEvent, new MouseWheelEventHandler((s, e) =>
+        {
+            var cb = (ComboBox)s;
+            if (cb.IsDropDownOpen) return;
+            e.Handled = true;
+            var parent = VisualTreeHelper.GetParent(cb) as UIElement;
+            if (parent != null) parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = cb });
+        }));
+        saveBar = Find<Border>("SaveBar");
+        saveBarText = Find<TextBlock>("SaveBarText");
+        saveButton = Find<Button>("SaveButton");
         statusInfo = Find<Grid>("StatusInfo");
         fileMarks = Find<WrapPanel>("FileMarks");
         // Spielseite bei geringer Höhe: Kopf in einer Zeile, ohne linke Spalte und Felder, damit der Reiterinhalt mindestens die halbe Fensterhöhe bekommt.
@@ -498,6 +552,33 @@ partial class MainView
             if (e.Key == Key.Escape && page != null)
             {
                 if (LeaveTab()) CloseGame();
+                e.Handled = true;
+                return;
+            }
+            // Esc auf den Einstellungen führt wie „Zurück“ zur Spieleliste
+            if (e.Key == Key.Escape && settingsPage.Visibility == Visibility.Visible)
+            {
+                ShowPage(gamesPage);
+                e.Handled = true;
+                return;
+            }
+            // Strg+F springt in die Suche; Esc auf der Spieleliste leert zuerst Suche und Buchstabe
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && gamesPage.Visibility == Visibility.Visible)
+            {
+                gameSearch.Focus();
+                gameSearch.SelectAll();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control && gamePage.Visibility == Visibility.Visible)
+            {
+                if (saveBar.Visibility == Visibility.Visible && saveButton.IsEnabled) { var saving = TabSave(); }
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.Escape && gamesPage.Visibility == Visibility.Visible && Filtered)
+            {
+                ResetFilters();
                 e.Handled = true;
                 return;
             }
@@ -629,7 +710,7 @@ partial class MainView
         gamePage.DataContext = row;
         row.PropertyChanged += OnPageChanged;
         gameTabs.Children.Clear();
-        string[] keys = { "overview", "optiscaler", "dlls", "driver", "more" }, labels = { Lang.T("Übersicht", "Overview"), "OptiScaler", Lang.T("DLSS-Dateien", "DLSS files"), Lang.T("Treiber", "Driver"), Lang.T("Mehr", "More") };
+        string[] keys = { "overview", "optiscaler", "dlls", "driver", "more" }, labels = { Lang.T("Übersicht", "Overview"), Lang.T("Grafik", "Graphics"), Lang.T("Spieldateien", "Game files"), Lang.T("NVIDIA-Treiber", "NVIDIA driver"), Lang.T("Verwalten", "Manage") };
         for (int i = 0; i < keys.Length; i++)
         {
             if (keys[i] == "driver" && !nvOk) continue;
@@ -665,7 +746,16 @@ partial class MainView
         gameTabHost.Children.Clear();
         gameRefresh = null;
         gameDirty = null;
+        gameSave = null;
+        gameCanSave = null;
         gameTabContent.ScrollToTop();
+        // ein Satz, wofür der Reiter da ist: wer die App zum ersten Mal sieht, weiß so, was ihn erwartet
+        string intro = gameTab == "overview" ? Lang.T("Ob OptiScaler in diesem Spiel steckt, und Knöpfe zum Installieren, Ändern und Entfernen.", "Whether OptiScaler is in this game, with buttons to install, change and remove it.")
+            : gameTab == "optiscaler" ? Lang.T("Frame Generation, Bildqualität und Latenz für dieses Spiel. Die App schreibt die Werte in die OptiScaler.ini des Spiels.", "Frame Generation, image quality and latency for this game. The app writes the values to the game's OptiScaler.ini.")
+            : gameTab == "dlls" ? Lang.T("Die DLSS-, FSR- und XeSS-Dateien des Spiels auf neue Versionen bringen. Die alten Dateien kommen vorher in die Sicherung.", "Bring the game's DLSS, FSR and XeSS files to newer versions. The old files go into the backup first.")
+            : gameTab == "driver" ? Lang.T("DLSS-Presets im NVIDIA-Treiber nur für dieses Spiel. Sie gehen den Presets für alle Spiele in den Einstellungen vor.", "DLSS presets in the NVIDIA driver for this game only. They take precedence over the presets for all games in Settings.")
+            : Lang.T("Name und Bild in der Liste, ReShade, oder das Spiel aus der Liste nehmen.", "Name and image in the list, ReShade, or take the game off the list.");
+        gameTabHost.Children.Add(new TextBlock { Text = intro, Foreground = GameRow.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 12) });
         if (gameTab == "overview") FillOverview();
         else if (gameTab == "more") FillMore();
         else if (gameTab == "dlls") FillDlls();
@@ -683,6 +773,32 @@ partial class MainView
             gameRefresh = () => { if (page.Missing != missing) FillGameTab(); };
         }
         RefreshGame();
+    }
+
+    // Leiste unter dem Reiter: nur mit ungespeicherten Änderungen sichtbar; verschwindet sie mit dem Fokus darin, geht er zum Reiterknopf
+    void SyncSaveBar()
+    {
+        bool dirty = gameSave != null && gameDirty != null && gameDirty();
+        if (!dirty && saveBar.IsKeyboardFocusWithin)
+            foreach (Button b in gameTabs.Children) if ((string)b.CommandParameter == gameTab) b.Focus();
+        bool shown = saveBar.Visibility == Visibility.Visible;
+        saveBar.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
+        // Screenreader: „Ungespeicherte Änderungen“ ansagen, sobald die Leiste erscheint (LiveSetting im XAML)
+        var peer = dirty && !shown ? UIElementAutomationPeer.CreatePeerForElement(saveBarText) : null;
+        if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        saveButton.IsEnabled = dirty && (gameCanSave == null || gameCanSave());
+    }
+
+    Func<Task> savingTab; // Speichern des Reiters, der gerade schreibt: dessen „Verwerfen“ darf ihn nicht neu bauen
+    async Task TabSave()
+    {
+        // Strg+S kommt auch, während der Knopf noch nicht nachgezogen ist (z. B. beim exe-Wechsel)
+        if (gameSave == null || gameCanSave != null && !gameCanSave()) return;
+        saveButton.IsEnabled = false; // kein zweiter Schreibvorgang, solange der erste läuft
+        var mine = gameSave;
+        savingTab = mine;
+        try { await gameSave(); }
+        finally { if (savingTab == mine) savingTab = null; SyncSaveBar(); }
     }
 
     // Frame Generation und Bildqualität (EditFrameGen); solange CanFrameGen falsch ist, der Grund als Text.
@@ -728,6 +844,7 @@ partial class MainView
         FillStatus(r, installedApi);
         FillFileMarks(r);
         if (gameRefresh != null) gameRefresh();
+        SyncSaveBar(); // CanFrameGen kann sich geändert haben
     }
 
     // Feld „Status“: Paket, Version, Zustand (mit dem Punkt der Karte) und die API der Installation bzw. die, die der Installieren-Dialog vorwählt
@@ -840,8 +957,8 @@ partial class MainView
             row("Launcher").Text = r.LauncherText;
             row("Hinweis").Text = r.NoteText == "" ? Lang.T("Keiner", "None") : r.NoteText;
             row("Hinweis").Foreground = r.NoteText == "" ? GameRow.Muted : r.NoteBrush;
-            install.Visibility = r.Absent ? Visibility.Visible : Visibility.Collapsed;
-            change.Visibility = prev.Visibility = r.Absent ? Visibility.Collapsed : Visibility.Visible;
+            install.Visibility = r.Absent && !r.BySetup ? Visibility.Visible : Visibility.Collapsed;
+            change.Visibility = prev.Visibility = r.Absent || r.BySetup ? Visibility.Collapsed : Visibility.Visible;
             installButton.IsEnabled = r.PillInstall && r.CanInstall;
         };
     }
@@ -979,10 +1096,70 @@ partial class MainView
         }
         foreach (var r in rows)
         {
-            bool hide = activeTab != null && r.Launcher != activeTab;
+            bool hide = activeTab != null && r.Launcher != activeTab || !Core.NameMatches(r.Name, query) || letter != null && Core.Initial(r.Name) != letter;
             if (hide != r.Hidden) { r.Hidden = hide; r.Changed(); }
         }
         SyncSelection();
+    }
+
+    // Einstellungen: markiert in der linken Liste den Abschnitt, dessen Überschrift zuletzt oben vorbeigezogen ist; ganz unten den letzten
+    void SyncSettingsNav()
+    {
+        Button active = null;
+        foreach (Button b in settingsNav.Children)
+        {
+            var section = Find<FrameworkElement>((string)b.CommandParameter);
+            if (active == null || section.IsVisible && section.TranslatePoint(new Point(0, 0), settingsScroll).Y <= 60) active = b;
+        }
+        if (settingsScroll.ScrollableHeight > 0 && settingsScroll.VerticalOffset >= settingsScroll.ScrollableHeight - 1)
+            active = (Button)settingsNav.Children[settingsNav.Children.Count - 1];
+        if (settingsPinned != null && Math.Abs(settingsScroll.VerticalOffset - settingsPinnedAt) > 1) settingsPinned = null;
+        if (settingsPinned != null) active = settingsPinned;
+        foreach (Button b in settingsNav.Children)
+        {
+            bool on = b == active;
+            b.Background = on ? GameRow.Chosen : Brushes.Transparent;
+            b.Foreground = on ? GameRow.White : GameRow.Muted;
+            AutomationProperties.SetItemStatus(b, on ? Lang.T("gewählt", "selected") : "");
+        }
+    }
+
+    bool Filtered { get { return query.Trim() != "" || letter != null; } }
+
+    // Platzhalter und Löschen-Knopf folgen dem Suchtext
+    void SyncSearch()
+    {
+        gameSearchHint.Visibility = query == "" ? Visibility.Visible : Visibility.Collapsed;
+        gameSearchClear.Visibility = query == "" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void ResetFilters()
+    {
+        letter = null;
+        letterButton.Content = "A–Z";
+        letterButton.BorderBrush = GameRow.Edge;
+        AutomationProperties.SetItemStatus(letterButton, "");
+        gameSearch.Text = ""; // ruft ApplyTab über TextChanged
+        ApplyTab();
+    }
+
+    // A–Z-Raster: „Alle“, „#“ für Ziffern und andere Schriften, dann A bis Z; Buchstaben ohne Spiel im Reiter sind aus
+    void FillLetters()
+    {
+        var menu = letterButton.ContextMenu;
+        var grid = new FrameworkElementFactory(typeof(UniformGrid));
+        grid.SetValue(UniformGrid.ColumnsProperty, 7);
+        menu.ItemsPanel = new ItemsPanelTemplate(grid);
+        menu.Items.Clear();
+        var have = new HashSet<string>(rows.Where(r => activeTab == null || r.Launcher == activeTab).Select(r => Core.Initial(r.Name)));
+        foreach (string l in new[] { null, "#" }.Concat(Enumerable.Range('A', 26).Select(c => ((char)c).ToString())))
+        {
+            var m = new MenuItem { Header = l ?? Lang.T("Alle", "All"), Tag = "letter", CommandParameter = l, Style = (Style)win.Resources["MenuEntry"],
+                IsEnabled = l == null || have.Contains(l), HorizontalContentAlignment = HorizontalAlignment.Center };
+            if (l == letter) { m.Foreground = GameRow.Green; m.FontWeight = FontWeights.SemiBold; }
+            AutomationProperties.SetName(m, l == null ? Lang.T("Alle Buchstaben", "All letters") : l == "#" ? Lang.T("Ziffern und Zeichen", "Digits and symbols") : Lang.T("Buchstabe ", "Letter ") + l);
+            menu.Items.Add(m);
+        }
     }
 
     // Spalten bündig bis zum rechten Rand: Platz für die Bildlaufleiste bleibt immer frei (WPF macht sie systembreit,
@@ -1179,15 +1356,20 @@ partial class MainView
         selectRunButton.IsEnabled = !busy && chosen > 0;
         // Zähler des gewählten Reiters, gezählt wie die Kapseln auf den Karten
         var shown = rows.Where(r => !r.Hidden).ToList();
-        var parts = new List<string> { shown.Count == 1 ? Lang.T("1 Spiel", "1 game") : shown.Count + Lang.T(" Spiele", " games") };
+        int inTab = rows.Count(r => activeTab == null || r.Launcher == activeTab);
+        var parts = new List<string> { Filtered ? Lang.T("{0} von {1} Spielen", "{0} of {1} games", shown.Count, inTab)
+            : shown.Count == 1 ? Lang.T("1 Spiel", "1 game") : shown.Count + Lang.T(" Spiele", " games") };
         Action<int, string> add = (n, label) => { if (n > 0) parts.Add(n + label); };
         add(shown.Count(r => r.PillText == Lang.T("Aktuell", "Up to date")), Lang.T(" aktuell", " up to date"));
         add(shown.Count(r => r.PillLoad), Lang.T(" mit Updates", " with updates"));
-        add(shown.Count(r => r.Absent), Lang.T(" nicht installiert", " not installed"));
+        add(shown.Count(r => r.Absent && !r.BySetup), Lang.T(" nicht installiert", " not installed"));
         countText.Text = string.Join(" · ", parts);
         FitHead(); // Reiter und Zahl im Knopf ändern die Breiten
-        emptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        emptyText.Text = scanning ? Lang.T("Suche Spiele …", "Searching for games …") : Lang.T("Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen.", "No games in the list. Add a game or find games in Settings.");
+        bool noMatch = rows.Count > 0 && shown.Count == 0 && Filtered;
+        emptyText.Visibility = rows.Count == 0 || noMatch ? Visibility.Visible : Visibility.Collapsed;
+        filterReset.Visibility = noMatch ? Visibility.Visible : Visibility.Collapsed;
+        emptyText.Text = noMatch ? Lang.T("Kein Spiel passt zur Suche. Ändere den Suchbegriff oder setze die Filter zurück.", "No game matches. Change the search or reset the filters.")
+            : scanning ? Lang.T("Suche Spiele …", "Searching for games …") : Lang.T("Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen.", "No games in the list. Add a game or find games in Settings.");
     }
 
     // Vorhandene Karten bleiben, nur neue werden geladen; read: neue Karten gleich prüfen statt auf Refresh zu warten
@@ -1547,7 +1729,7 @@ partial class MainView
         }
         var choice = new Dictionary<string, uint?>();
         panel.Children.Clear();
-        panel.Children.Add(NvPicker(now, choice, "global"));
+        panel.Children.Add(NvPicker(now, choice));
         nvGlobalChoice = choice;
         nvGlobalInitial = new Dictionary<string, uint?>(choice);
     }
@@ -1785,7 +1967,7 @@ partial class MainView
         {
             foreach (var j in jobs.Where(j => j.Release == null))
             {
-                if (!latest.TryGetValue(j.Source, out j.Release)) throw new Exception(Lang.T("Kein Paket von {0} verfügbar. Grund steht in den Einstellungen unter Paketversion.", "No package from {0} available. The reason is in Settings under “Package version”.", j.Source.Name));
+                if (!latest.TryGetValue(j.Source, out j.Release)) throw new Exception(Lang.T("Kein Paket von {0} verfügbar. Den Grund zeigen die Einstellungen unter „Updates und Sicherungen“.", "No package from {0} available. Settings shows the reason under “Updates and backups”.", j.Source.Name));
             }
             var packages = new Dictionary<Release, string>();
             downloadCancel = new System.Threading.CancellationTokenSource();
@@ -1952,6 +2134,8 @@ partial class MainView
                     gameTab = (string)((Button)el).CommandParameter;
                     FillGameTab();
                     break;
+                case "tab-save": await TabSave(); break;
+                case "tab-discard": if (savingTab == null || savingTab != gameSave) FillGameTab(); break; // baut den Reiter aus INI bzw. Treiber neu
                 case "refresh": await Refresh(); await ScanDlls(rows.ToList(), true); break;
                 case "all": await UpdateMany(rows.ToList()); break;
                 case "select":
@@ -2011,6 +2195,33 @@ partial class MainView
                     Core.SaveState(state);
                     await ScanDlls(new List<GameRow> { row }, false);
                     break;
+                case "settings-jump":
+                    settingsPinned = (Button)el;
+                    var section = Find<FrameworkElement>((string)settingsPinned.CommandParameter);
+                    settingsPinnedAt = Math.Max(0, Math.Min(settingsScroll.ScrollableHeight, settingsScroll.VerticalOffset + section.TranslatePoint(new Point(0, 0), settingsScroll).Y));
+                    settingsScroll.ScrollToVerticalOffset(settingsPinnedAt);
+                    // steht schon am Ziel: kein ScrollChanged, also selbst markieren
+                    if (Math.Abs(settingsScroll.VerticalOffset - settingsPinnedAt) <= 1) SyncSettingsNav();
+                    break;
+                case "letters":
+                    FillLetters();
+                    var letterMenu = letterButton.ContextMenu;
+                    letterMenu.PlacementTarget = letterButton;
+                    letterMenu.Placement = PlacementMode.Bottom;
+                    letterMenu.IsOpen = !letterMenu.IsOpen;
+                    break;
+                case "letter":
+                    letter = (string)((MenuItem)el).CommandParameter;
+                    letterButton.Content = letter ?? "A–Z";
+                    letterButton.BorderBrush = letter == null ? GameRow.Edge : (Brush)win.Resources["Green"];
+                    AutomationProperties.SetItemStatus(letterButton, letter == null ? "" : Lang.T("Buchstabe ", "Letter ") + letter);
+                    ApplyTab();
+                    break;
+                case "search-clear":
+                    gameSearch.Text = "";
+                    gameSearch.Focus();
+                    break;
+                case "filter-reset": ResetFilters(); break;
                 case "techs":
                     var techMenu = techButton.ContextMenu;
                     techMenu.PlacementTarget = techButton;
@@ -2142,10 +2353,10 @@ partial class MainView
                         Core.ClearCoverMarks();
                         foreach (string dir in state.appids.Where(kv => kv.Value == "").Select(kv => kv.Key).ToList()) state.appids.Remove(dir);
                         Core.SaveState(state);
-                        Status(Lang.T("Ordnet Bilder neu zu", "Reassigning images"));
+                        Status(Lang.T("Sucht Bilder neu", "Finding cover images again"));
                         foreach (var r in rows.ToList()) await LoadExtras(r);
                         await FindStoreIds(rows);
-                        Status(Lang.T("Bilder neu zugeordnet.", "Images reassigned."));
+                        Status(Lang.T("Bilder neu gesucht.", "Cover images updated."));
                     }
                     finally { redo.IsEnabled = true; }
                     break;
@@ -2280,7 +2491,7 @@ partial class MainView
                     break;
                 case "lib-add":
                     // Dateidialog als Ordnerwahl: WPF hat keinen eigenen Ordnerdialog
-                    var pickLib = new OpenFileDialog { Title = Lang.T("Bibliotheksordner wählen: den Ordner öffnen, in dem die Spielordner liegen", "Pick a library folder: open the folder that holds the game folders"), FileName = Lang.T("Ordner wählen", "Select folder"),
+                    var pickLib = new OpenFileDialog { Title = Lang.T("Spieleordner wählen: den Ordner öffnen, in dem deine Spiele liegen", "Pick a game folder: open the folder that holds your games"), FileName = Lang.T("Ordner wählen", "Select folder"),
                         CheckFileExists = false, ValidateNames = false };
                     if (pickLib.ShowDialog(win) != true) break;
                     string lib = System.IO.Path.GetDirectoryName(pickLib.FileName);
@@ -2296,7 +2507,7 @@ partial class MainView
                     state.libraries.Remove((string)((Button)el).CommandParameter);
                     Core.SaveState(state);
                     ShowLibraries();
-                    Status(Lang.T("Bibliotheksordner entfernt. Seine Spiele bleiben in der Liste.", "Library folder removed. Its games stay in the list."));
+                    Status(Lang.T("Spieleordner entfernt. Seine Spiele bleiben in der Liste.", "Game folder removed. Its games stay in the list."));
                     break;
             }
         }
@@ -2372,13 +2583,13 @@ partial class MainView
             using (var p = Process.Start(Core.DlssIndicatorCommand(on))) await Task.Run(() => p.WaitForExit());
             bool now = await Task.Run(() => Core.DlssIndicator()) == true;
             indicatorSwitch.IsChecked = now;
-            if (now == on) Status(Lang.T("DLSS-Indikator ", "DLSS indicator ") + (on ? Lang.T("eingeschaltet", "turned on") : Lang.T("ausgeschaltet", "turned off")) + Lang.T(". Gilt nach einem Neustart des Spiels.", ". Takes effect after the game restarts."));
-            else Status(Lang.T("DLSS-Indikator wurde nicht geändert.", "The DLSS indicator was not changed."), true);
+            if (now == on) Status(Lang.T("DLSS-Anzeige ", "DLSS indicator ") + (on ? Lang.T("eingeschaltet", "turned on") : Lang.T("ausgeschaltet", "turned off")) + Lang.T(". Gilt nach einem Neustart des Spiels.", ". Takes effect after the game restarts."));
+            else Status(Lang.T("DLSS-Anzeige wurde nicht geändert.", "The DLSS indicator was not changed."), true);
         }
         catch (Win32Exception ex)
         {
             indicatorSwitch.IsChecked = !on;
-            Status(ex.NativeErrorCode == 1223 ? Lang.T("Abgebrochen: Ohne Administratorrechte bleibt der DLSS-Indikator, wie er ist.", "Cancelled: Without administrator rights the DLSS indicator stays as it is.") : ex.Message, true);
+            Status(ex.NativeErrorCode == 1223 ? Lang.T("Abgebrochen: Ohne Administratorrechte bleibt die DLSS-Anzeige, wie sie ist.", "Cancelled: Without administrator rights the DLSS indicator stays as it is.") : ex.Message, true);
         }
         catch (Exception ex) { indicatorSwitch.IsChecked = !on; Status(ex.Message, true); }
         finally { indicatorSwitch.IsEnabled = true; }

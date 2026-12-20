@@ -36,6 +36,7 @@ class State
     public Dictionary<string, string> launcherNames = new Dictionary<string, string>(); // Spielordner -> Name aus dem Launcher, gilt vor dem Ordnernamen
     public Dictionary<string, string> exes = new Dictionary<string, string>(); // Spielordner -> gewählte exe für das DLSS-Preset im Treiber
     public Dictionary<string, string> noUpscaler = new Dictionary<string, string>(); // Steam-Ordner ohne Upscaler -> buildid beim Prüfen: die Suche bei jedem Start prüft sie erst nach einem Spiel-Update wieder
+    public bool expert; // Reiter Grafik zeigt alle Einstellungen, nicht nur die häufigen
     public bool allGames = true; // „Spiele suchen“ nimmt auch Spiele ohne DLSS/FSR/XeSS auf (F5 braucht keinen Upscaler im Spiel)
     public string lang; // Sprache der Oberfläche: "de", "en" oder null (noch nicht gewählt, Lang.Saved)
     [ScriptIgnore] public string warning; // Hinweis von LoadState, wird nicht gespeichert
@@ -240,6 +241,35 @@ static partial class Core
     }
 
     // Merkliste der Paket-Prüfsummen, Dateitypen der Effektpakete, Steam-installdir, INI-Zeilen ohne quadratische Laufzeit
+    // Anfangsbuchstabe für den A–Z-Filter: Umlaute und Akzente zählen als Grundbuchstabe, Ziffern und andere Schriften als „#“
+    public static string Initial(string name)
+    {
+        string decomposed;
+        try { decomposed = (name ?? "").Normalize(NormalizationForm.FormD); }
+        catch (ArgumentException) { return "#"; } // ungültiges UTF-16 (einzelnes Surrogat) im Namen
+        foreach (char c in decomposed)
+        {
+            if (char.IsLetter(c)) { char u = char.ToUpperInvariant(c); return u >= 'A' && u <= 'Z' ? u.ToString() : "#"; }
+            if (char.IsDigit(c) || char.IsSurrogate(c)) return "#"; // Zeichen außerhalb der Basisebene (z. B. 𠮷) sind kein A–Z
+        }
+        return "#";
+    }
+
+    // Suche nach dem Spielnamen: Groß- und Kleinschreibung und Akzente egal, leere Suche trifft alles
+    public static bool NameMatches(string name, string query)
+    {
+        query = (query ?? "").Trim();
+        return query == "" || CultureInfo.InvariantCulture.CompareInfo.IndexOf(name ?? "", query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    static void FilterSelfTest(Action<bool, string> check)
+    {
+        check(Initial("Ärger") == "A" && Initial("éclair") == "E" && Initial(" „Zeta“") == "Z" && Initial("7 Days") == "#" && Initial("") == "#" && Initial(null) == "#"
+            && Initial("ゼルダ") == "#" && Initial("\U00020BB7World") == "#" && Initial("\uD800World") == "#", "Anfangsbuchstabe falsch");
+        check(NameMatches("Crimson Vale", " vale") && NameMatches("Pokémon Arena", "pokemon") && NameMatches("Aster Run", "") && !NameMatches("Aster Run", "xyz"),
+            "Namenssuche falsch");
+    }
+
     static void AuditSelfTest(Action<bool, string> check)
     {
         string list = Path.Combine(Path.GetTempPath(), "oshub-selftest-pakete-" + Guid.NewGuid().ToString("N") + ".sha256");
@@ -271,6 +301,9 @@ static partial class Core
         check(NotTheGame.IsMatch(@"D:\S\Driver Booster for Steam\DpInst\x64\dpinst.exe") && NotTheGame.IsMatch(@"D:\S\Palworld\PalServer-Win64-Shipping-Cmd.exe")
             && NotTheGame.IsMatch(@"D:\S\SteamVR\bin\win64\vrserver.exe") && NotTheGame.IsMatch(@"D:\S\SteamVR\tools\steamvr_media_player\win64\media_player.exe")
             && !NotTheGame.IsMatch(@"D:\S\Observer System Redux\Observer.exe") && !NotTheGame.IsMatch(@"D:\S\Cyberpunk 2077\bin\x64\Cyberpunk2077.exe"), "Nicht-Spiel-exe falsch erkannt");
+        check(!NotGameExe(@"D:\OptiScaler\Spiele\X", @"D:\OptiScaler\Spiele\X\X.exe") && NotGameExe(@"D:\G\X\", @"D:\G\X\OptiScaler\a.exe")
+            && NotGameExe(@"D:\G\X", @"D:\G\X\.optiscaler-backup\X.exe") && NotGameExe(@"D:\S\Demo\Redist", @"D:\S\Demo\Redist\PhysX.exe") && NotGameExe(@"D:\S\_CommonRedist\PhysX", @"D:\S\_CommonRedist\PhysX\PhysX.exe")
+            && !NotGameExe(@"D:\", @"D:\Game.exe") && !NotGameExe(@"D:\S\OptiScaler", @"D:\S\OptiScaler\Game.exe"), "Ordner über dem Spiel schließt dessen exe aus");
         string lib = Path.Combine(Path.GetTempPath(), "oshub-selftest-vac-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -359,7 +392,7 @@ static partial class Core
         string ini = Walk(game, "OptiScaler.ini", 5).FirstOrDefault(i => Directory.EnumerateFiles(Path.GetDirectoryName(i), "*.exe").Any());
         if (ini != null) return Path.GetDirectoryName(ini);
         // Bei Unreal ist die Shipping-exe in Binaries\Win64 die größte, nicht der kleine Starter im Hauptordner.
-        string exe = Walk(game, "*.exe", 5).Where(f => !NotTheGame.IsMatch(f) && Is64Bit(f))
+        string exe = Walk(game, "*.exe", 5).Where(f => !NotGameExe(game, f) && Is64Bit(f))
             .OrderByDescending(f => new FileInfo(f).Length).FirstOrDefault();
         return exe == null ? null : Path.GetDirectoryName(exe);
     }
@@ -367,6 +400,9 @@ static partial class Core
     // shortcut: Namensliste statt echter Erkennung; ein Spiel mit "launcher" im exe-Namen wird übersprungen, dann von Hand hinzufügen.
     static readonly Regex NotTheGame = new Regex(@"\\(_?CommonRedist|Redist|Redistributables?|DirectX|Support|Installers?)\\|[^\\]*(unins|crash|setup|redist|launcher|helper|install|update|report|vc_|dxsetup|dotnet|prereq|easyanticheat|battleye|cefprocess|subprocess|dpinst|(?<!ob)server|vrmonitor|media_player)[^\\]*$",
         RegexOptions.IgnoreCase);
+    // OptiScaler-Ordner und Sicherungen im Spiel: nur unterhalb des Spielordners geprüft, ein Ordner wie D:\OptiScaler darüber schließt nichts aus
+    static readonly Regex OurFolder = new Regex(@"\\(OptiScaler|\.optiscaler[^\\]*|\.dlss-unlocked[^\\]*)\\", RegexOptions.IgnoreCase);
+    static bool NotGameExe(string root, string f) { return NotTheGame.IsMatch(f) || OurFolder.IsMatch(f.Substring(root.TrimEnd('\\').Length)); }
 
     // OptiScaler gibt es nur für 64-Bit-Spiele: Maschinentyp im PE-Kopf ist dann 0x8664.
     static bool Is64Bit(string exe)
@@ -496,7 +532,7 @@ static partial class Core
         }
     }
 
-    // „Bilder neu zuordnen“: Spiele ohne Bild fragen Steam beim nächsten Laden wieder
+    // „Bilder neu suchen“: Spiele ohne Bild fragen Steam beim nächsten Laden wieder
     public static void ClearCoverMarks()
     {
         string covers = Path.Combine(Home, "covers");
@@ -1316,6 +1352,29 @@ static partial class Core
         }
     }
 
+    // Ein Virenscanner hält frisch geschriebene Dateien kurz offen: gelöscht stehen sie dann noch bis zu ~1 s im Ordner. Bis zu 2 s lang erneut prüfen.
+    static bool Settles(Func<bool> done)
+    {
+        for (int i = 1; ; i++)
+        {
+            if (done()) return true;
+            if (i == 20) return false;
+            System.Threading.Thread.Sleep(100);
+        }
+    }
+
+    // leerer Ordner, den der Virenscanner gerade noch prüft, meldet „nicht leer“: bis zu 2 s lang erneut, dann der Fehler wie bisher
+    static void DeleteEmptyDir(string dir)
+    {
+        for (int i = 1; ; i++)
+        {
+            try { Directory.Delete(dir); return; }
+            catch (DirectoryNotFoundException) { return; }
+            catch (IOException) { if (i == 20) throw; }
+            System.Threading.Thread.Sleep(100);
+        }
+    }
+
     public static void SelfTest()
     {
         Action<bool, string> check = (c, m) => { if (!c) throw new Exception("SELFTEST FEHLER: " + m); };
@@ -1365,6 +1424,18 @@ static partial class Core
         check(fg["FrameGen.Enabled"] == "false" && fg["FrameGen.FGOutput"] == "nofg" && fg["DLSSG.AmpereMfgUnlock"] == "false", "FG-Tipp: eigenes DLSS-FG auf RTX 40 falsch");
         fg = FgRecommend(new FgProbe { Gen = "RTX40", OutDlssg = true }).Values;
         check(fg["FrameGen.External"] == "false" && fg["DLSSG.AmpereMfgUnlock"] == "false" && fg["FrameGen.FGOutput"] == "dlssg", "FG-Tipp: External oder Ampere-Unlock auf RTX 40 falsch");
+        Func<bool, bool> reflexTip = iniKnows => FgRecommend(new FgProbe { Gen = "RTX40", OutDlssg = true, ReflexIni = iniKnows }).Reasons.Any(reason => reason.Contains("Reflex erzwingen") || reason.Contains("Force Reflex"));
+        check(reflexTip(true) && !reflexTip(false), "Reflex-Tipp nur, wenn die INI „Reflex erzwingen“ kennt");
+        Func<bool, bool> f5lowTip = iniKnows => FgRecommend(new FgProbe { Gen = "RTX40", OutDlssg = true, F5Low = true, XeFgLib = true, F5LowIni = iniKnows }).Reasons.Any(reason => reason.Contains("F5Low"));
+        check(f5lowTip(true) && !f5lowTip(false), "F5Low nur empfohlen, wenn die INI es kennt");
+        check(FgWarning(new FgProbe { Gen = "RTX40" }, "F5Low.FrameGenerator", "dlssg") != null && FgWarning(new FgProbe { Gen = "RTX40", OutDlssg = true }, "F5Low.FrameGenerator", "dlssg") == null,
+            "F5Low mit DLSS-FG ohne nvngx_dlssg.dll nicht gemeldet");
+        var detect = new Dictionary<string, string> { { "MFGUnlock.RTX40", "detect" } };
+        check(FgMfgUnlock(detect, "RTX40") && !FgMfgUnlock(detect, "RTX30") && !FgMfgUnlock(detect, "AMD")
+            && !FgMfgUnlock(new Dictionary<string, string> { { "MFGUnlock.RTX40", "true" } }, "AMD")
+            && !FgMfgUnlock(new Dictionary<string, string> { { "MFGUnlock.RTX40", "true" } }, "RTX30")
+            && FgMfgUnlock(new Dictionary<string, string> { { "MFGUnlock.RTX2030", "true" } }, "RTX40")
+            && !FgMfgUnlock(new Dictionary<string, string> { { "MFGUnlock.RTX2030", "detect" } }, "RTX40"), "MFG-Unlock gilt nur auf der Karte, für die er gedacht ist");
         check(FgWarning(new FgProbe { Gen = "RTX40", Gpu = "RTX 4090" }, "DLSSG.AmpereMfgUnlock", "true") != null
             && FgWarning(new FgProbe { Gen = "RTX30" }, "DLSSG.AmpereMfgUnlock", "true") == null, "Warnung Ampere-Unlock falsch");
         fg = FgRecommend(new FgProbe { Gen = "RTX50", OutDlssg = true }).Values;
@@ -1514,6 +1585,7 @@ static partial class Core
         LinkSelfTest(check);
         AuditSelfTest(check);
         ModelSelfTest(check);
+        FilterSelfTest(check);
         AppUpdateSelfTest(check);
         SelfInstallSelfTest(check);
         Lang.SelfTest(check);

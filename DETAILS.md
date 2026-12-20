@@ -100,7 +100,7 @@ rights each time and applies after the game restarts. Driver presets are written
 |---|---|---|
 | Start and every update check | `api.github.com`, `raw.githubusercontent.com` | nothing about you: latest releases, DLL list, block list, latest release of this app |
 | Start and every update check | `reshade.me` | nothing about you: latest ReShade version |
-| Once per game folder outside Steam, and "Reassign cover images" | `store.steampowered.com` | the game's name, to find its Steam ID and cover |
+| Once per game folder outside Steam, and "Find cover images again" | `store.steampowered.com` | the game's name, to find its Steam ID and cover |
 | Start, per game without a cover | `cdn.cloudflare.steamstatic.com` | the game's Steam ID |
 | Dialog for matching a game to Steam | `store.steampowered.com` | the prefilled name and what you type |
 | Install, update | `github.com`, `raw.githubusercontent.com`, `reshade.me` and GitHub's download servers | nothing about you: packages, DLLs, ReShade setup, effect packs |

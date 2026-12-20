@@ -29,7 +29,7 @@ using Microsoft.Win32;
 partial class MainView
 {
     // Frame Generation ohne Spielstart einstellen: liest und schreibt die OptiScaler.ini des Spiels.
-    // Eingebettet in den Reiter OptiScaler der Spielseite (host), mit „Speichern“ am Ende
+    // Eingebettet in den Reiter Grafik der Spielseite (host); gespeichert wird über die Leiste unter dem Reiter (gameSave)
     void EditFrameGen(GameRow row, StackPanel host)
     {
         string ini = System.IO.Path.Combine(row.Dir, "OptiScaler.ini");
@@ -52,7 +52,7 @@ partial class MainView
                 finally { Mouse.OverrideCursor = null; }
             }
             probe = row.Probe;
-            probe.MfgUnlock = Core.FgMfgUnlock(values); // steht in der INI und kann sich seit dem letzten Öffnen geändert haben
+            probe.MfgUnlock = Core.FgMfgUnlock(values, probe.Gen); // steht in der INI und kann sich seit dem letzten Öffnen geändert haben
             probe.NrDll = File.Exists(System.IO.Path.Combine(row.Dir, "nvngx_dlssnr.dll")) || File.Exists(System.IO.Path.Combine(row.Dir, "OptiScaler", "nvngx_dlssnr.dll")); // kann der Nutzer inzwischen nachgelegt haben
         }
         catch (Exception ex)
@@ -67,20 +67,65 @@ partial class MainView
         var amber = GameRow.Amber;
         var choice = (Style)win.Resources["Choice"];
         var wrapText = TextWrapping.Wrap;
+        string tipMark = Lang.T("Empfohlen", "Recommended");
 
         var panel = host; // der Name steht schon im Kopf der Spielseite
         var found = new List<string>();
         if (probe.GameDlssg) found.Add("DLSS-FG");
         if (probe.GameFsrFg) found.Add("FSR-FG");
         if (probe.GameUpscaler) found.Add("Upscaler (DLSS/FSR/XeSS)");
-        panel.Children.Add(new TextBlock
+        // Kopf: was erkannt wurde; rechts der Schalter für alle Einstellungen
+        var expert = new CheckBox { Style = (Style)win.Resources["Switch"], IsChecked = state.expert, Content = Lang.T("Alle Einstellungen", "All settings"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 0, 0, 0) };
+        AutomationProperties.SetName(expert, Lang.T("Alle Einstellungen zeigen", "Show all settings"));
+        expert.ToolTip = Lang.T("Aus: nur die Einstellungen, die man meistens braucht. Ein: auch die für Fachleute.", "Off: only the settings you usually need. On: the expert ones too.");
+        DockPanel.SetDock(expert, Dock.Right);
+        var head = new DockPanel();
+        head.Children.Add(expert);
+        head.Children.Add(new TextBlock
         {
             Text = Lang.T("Grafikkarte: ", "Graphics card: ") + (probe.Gpu == "" ? Lang.T("nicht erkannt", "not detected") : probe.Gpu) + Lang.T("\nIm Spiel gefunden: ", "\nFound in the game: ") + (found.Count == 0 ? Lang.T("nichts davon", "none of these") : string.Join(", ", found)),
             Foreground = muted, TextWrapping = wrapText
         });
+        panel.Children.Add(head);
+
+        // Je Einstellung Titel, Auswahl und Erklärung; nur was in dieser INI-Version vorkommt
+        // Append-Schlüssel auch ohne Eintrag, solange ihre Sektion da ist: F5 legt sie erst beim Speichern im Overlay an
+        var present = Core.FgSettings.Where(s => values.ContainsKey(s.Id) || (s.Append && values.Keys.Any(k => k.StartsWith(s.Id.Substring(0, s.Id.IndexOf('.') + 1), StringComparison.OrdinalIgnoreCase)))).ToList();
+        bool f5lowKnown = values.Keys.Any(k => k.StartsWith("F5Low.", StringComparison.OrdinalIgnoreCase)); // ältere F5-Builds kennen die Ausgabe nicht
+        Func<FgSetting, FgOption[]> offered = set => set.Options.Where(o => o.Value != "f5low" || f5lowKnown).ToArray();
+
+        // Tipp: oben eine Zeile mit dem Ergebnis, die Gründe erst auf Klick
+        Func<string, string> tipLabel = id =>
+        {
+            string v;
+            var set = present.FirstOrDefault(x => x.Id == id);
+            if (set == null || !tip.Values.TryGetValue(id, out v)) return null;
+            var o = set.Options == null ? null : set.Options.FirstOrDefault(x => Core.FgSame(x.Value, v));
+            return o == null ? v : o.Label;
+        };
+        string tipOn, tipOut;
+        tip.Values.TryGetValue("FrameGen.Enabled", out tipOn);
+        tip.Values.TryGetValue("FrameGen.FGOutput", out tipOut);
+        var parts = new List<string>();
+        string plain = null; // Hauptaussage ohne Fachbegriffe, die Werte stehen klein darunter
+        if (tipOn == "false" && probe.GameDlssg && probe.DlssFgCapable) parts.Add(Lang.T("DLSS-FG im Spiel einschalten, OptiScaler-FG bleibt aus", "Turn on DLSS-FG in the game, OptiScaler FG stays off"));
+        else if (tipOut == "nofg") parts.Add(Lang.T("Keine Frame Generation möglich, FG-Dateien fehlen", "No Frame Generation possible, FG files are missing"));
+        else
+        {
+            plain = Lang.T("Flüssigeres Bild: OptiScaler erzeugt zusätzliche Zwischenbilder.", "Smoother picture: OptiScaler adds generated in-between frames.");
+            string outLabel = tipLabel("FrameGen.FGOutput");
+            if (outLabel != null) parts.Add(Lang.T("Ausgabe ", "Output ") + outLabel);
+            parts.Add(tipLabel("DLSSG.InterpolationCount") ?? tipLabel("XeFG.InterpolationCount"));
+        }
+        string cap; // das FPS-Limit hängt in refresh() an: ein eigenes bleibt beim Übernehmen stehen und wird dann nicht genannt
+        tip.Values.TryGetValue("Framerate.FramerateLimit", out cap);
         var tipPanel = new StackPanel();
-        // „Tipp“ wie an den Auswahlknöpfen; ohne Fläche, sonst wiegt er mehr als die Warnung darüber und sieht wie eine gewählte Karte aus
-        tipPanel.Children.Add(new TextBlock { Text = Lang.T("Tipp", "Recommended"), FontWeight = FontWeights.SemiBold, Foreground = green });
+        tipPanel.Children.Add(new TextBlock { Text = Lang.T("Empfohlen für dieses Spiel", "Recommended for this game"), FontWeight = FontWeights.SemiBold, Foreground = green });
+        if (plain != null) tipPanel.Children.Add(new TextBlock { Text = plain, TextWrapping = wrapText, Margin = new Thickness(0, 4, 0, 0) });
+        var tipValues = new TextBlock { TextWrapping = wrapText, Margin = new Thickness(0, plain != null ? 2 : 4, 0, 0) };
+        if (plain != null) tipValues.Foreground = muted;
+        tipPanel.Children.Add(tipValues);
+        var reasons = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
         foreach (string r in tip.Reasons)
         {
             // hängender Einzug: Folgezeilen beginnen unter dem Text, nicht unter dem Punkt
@@ -89,32 +134,48 @@ partial class MainView
             DockPanel.SetDock(dot, Dock.Left);
             item.Children.Add(dot);
             item.Children.Add(new TextBlock { Text = r, TextWrapping = wrapText });
-            tipPanel.Children.Add(item);
+            reasons.Children.Add(item);
         }
-        var apply = new Button { Content = Lang.T("Tipp übernehmen", "Use recommended"), Style = (Style)win.Resources["Primary"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
-        tipPanel.Children.Add(apply);
+        var tipButtons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var apply = new Button { Content = Lang.T("Empfehlung übernehmen", "Use recommended"), Style = (Style)win.Resources["Primary"], Margin = new Thickness(0, 0, 8, 0) };
+        var chevron = new TextBlock { Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var whyText = new StackPanel { Orientation = Orientation.Horizontal };
+        whyText.Children.Add(new TextBlock { Text = Lang.T("Warum?", "Why?") });
+        whyText.Children.Add(chevron);
+        var why = new Button { Content = whyText, Style = (Style)win.Resources["Quiet"] };
+        AutomationProperties.SetName(why, Lang.T("Warum diese Empfehlung?", "Why this recommendation?"));
+        AutomationProperties.SetItemStatus(why, Lang.T("zugeklappt", "collapsed"));
+        why.Click += (s, e) =>
+        {
+            bool open = reasons.Visibility != Visibility.Visible;
+            reasons.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            chevron.Text = open ? "\uE70E" : "\uE70D";
+            AutomationProperties.SetItemStatus(why, open ? Lang.T("aufgeklappt", "expanded") : Lang.T("zugeklappt", "collapsed"));
+        };
+        tipButtons.Children.Add(apply);
+        tipButtons.Children.Add(why);
+        tipPanel.Children.Add(tipButtons);
+        tipPanel.Children.Add(reasons);
+        // ohne Fläche, sonst wiegt der Tipp mehr als eine Warnung und sieht wie eine gewählte Karte aus
         panel.Children.Add(new Border
         {
             Child = tipPanel, BorderBrush = GameRow.GreenLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14), Margin = new Thickness(0, 14, 0, 4), Background = Brushes.Transparent
         });
 
-        // Je Einstellung eine Reihe Auswahlknöpfe; nur was in dieser INI-Version vorkommt
-        // Append-Schlüssel auch ohne Eintrag, solange ihre Sektion da ist: F5 legt sie erst beim Speichern im Overlay an
-        var present = Core.FgSettings.Where(s => values.ContainsKey(s.Id) || (s.Append && values.Keys.Any(k => k.StartsWith(s.Id.Substring(0, s.Id.IndexOf('.') + 1), StringComparison.OrdinalIgnoreCase)))).ToList();
         var current = new Dictionary<string, string>();
         var initial = new Dictionary<string, string>();
         var blocks = new Dictionary<string, FrameworkElement>();
         var hints = new Dictionary<string, TextBlock>();
-        var radios = new Dictionary<string, List<RadioButton>>();
+        var select = new Dictionary<string, Action<string>>(); // setzt die Auswahl einer Einstellung auf einen Wert (für „Empfehlung übernehmen“)
         var boxes = new Dictionary<string, TextBox>();
         Action refresh = () => { };
         foreach (var set in present)
         {
             string id = set.Id, v = values.ContainsKey(id) ? values[id].Trim() : "auto";
             if (v.Equals("auto", StringComparison.OrdinalIgnoreCase)) v = set.Default;
-            var block = new StackPanel();
-            block.Children.Add(new TextBlock { Text = set.Label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 8) });
+            var block = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+            block.Children.Add(new TextBlock { Text = set.Label, Style = (Style)win.Resources["SettingTitle"], Margin = new Thickness(0, 0, 0, 8) });
             if (set.Options == null)
             {
                 var box = new TextBox
@@ -131,39 +192,70 @@ partial class MainView
             {
                 string tv;
                 tip.Values.TryGetValue(id, out tv);
-                var match = set.Options.FirstOrDefault(o => Core.FgSame(o.Value, v));
+                var opts = offered(set);
+                var match = opts.FirstOrDefault(o => Core.FgSame(o.Value, v));
                 if (match != null) v = match.Value; // ein unbekannter Wert bleibt stehen, bis man etwas anderes wählt
-                var wrap = new WrapPanel();
-                radios[id] = new List<RadioButton>();
-                foreach (var o in set.Options)
+                if (opts.Length <= 3)
                 {
-                    var label = new StackPanel { Orientation = Orientation.Horizontal };
-                    label.Children.Add(new TextBlock { Text = o.Label });
-                    if (o.Value == tv) label.Children.Add(new TextBlock { Text = Lang.T("Tipp", "Recommended"), Foreground = green, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 1, 0, 0) });
-                    var b = new RadioButton { GroupName = id, Style = choice, Tag = o.Value, Content = label, ToolTip = o.Hint, Margin = new Thickness(0, 0, 8, 8), IsChecked = o == match };
-                    AutomationProperties.SetName(b, set.Label + ": " + o.Label);
-                    string value = o.Value;
-                    b.Checked += (s, e) => { current[id] = value; refresh(); };
-                    radios[id].Add(b);
-                    wrap.Children.Add(b);
+                    // wenige Werte: alle sichtbar, ein Klick
+                    var wrap = new WrapPanel();
+                    var radios = new List<RadioButton>();
+                    foreach (var o in opts)
+                    {
+                        var label = new StackPanel { Orientation = Orientation.Horizontal };
+                        label.Children.Add(new TextBlock { Text = o.Label });
+                        if (o.Value == tv) label.Children.Add(new TextBlock { Text = tipMark, Foreground = green, FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 1, 0, 0) });
+                        var b = new RadioButton { GroupName = id, Style = choice, Tag = o.Value, Content = label, ToolTip = o.Hint, Margin = new Thickness(0, 0, 8, 8), IsChecked = o == match };
+                        AutomationProperties.SetName(b, set.Label + ": " + o.Label);
+                        string value = o.Value;
+                        b.Checked += (s, e) => { current[id] = value; refresh(); };
+                        radios.Add(b);
+                        wrap.Children.Add(b);
+                    }
+                    select[id] = val => { foreach (var b in radios) if ((string)b.Tag == val) b.IsChecked = true; };
+                    block.Children.Add(wrap);
                 }
-                block.Children.Add(wrap);
+                else
+                {
+                    // viele Werte: Auswahlliste statt einer langen Knopfreihe
+                    var list = new ComboBox { Style = (Style)win.Resources["Picker"], Margin = new Thickness(0, 0, 0, 8) };
+                    AutomationProperties.SetName(list, set.Label);
+                    var vals = new List<string>();
+                    if (match == null) { vals.Add(v); list.Items.Add(new ComboBoxItem { Content = Lang.T("Eigener Wert: ", "Custom value: ") + v }); }
+                    foreach (var o in opts)
+                    {
+                        vals.Add(o.Value);
+                        list.Items.Add(new ComboBoxItem { Content = o.Label, ToolTip = o.Hint, Tag = o.Value == tv ? tipMark : null });
+                    }
+                    list.SelectedIndex = vals.IndexOf(v);
+                    list.SelectionChanged += (s, e) => { if (list.SelectedIndex >= 0) { current[id] = vals[list.SelectedIndex]; refresh(); } };
+                    select[id] = val => { int i = vals.IndexOf(val); if (i >= 0) list.SelectedIndex = i; };
+                    block.Children.Add(list);
+                }
             }
             current[id] = initial[id] = v;
-            hints[id] = new TextBlock { Foreground = muted, TextWrapping = wrapText };
+            hints[id] = new TextBlock { Style = (Style)win.Resources["SettingHint"], Margin = new Thickness(0) };
             block.Children.Add(hints[id]);
             blocks[id] = block;
         }
+        // Gruppen mit Überschrift und Trennlinie; eine Gruppe verschwindet mit ihrem letzten sichtbaren Block
         var settings = new StackPanel();
-        var headings = new Dictionary<string, TextBlock>(); // Gruppe -> Überschrift, verschwindet mit ihrem letzten sichtbaren Block
+        var headings = new Dictionary<string, FrameworkElement>();
         string heading = null;
         foreach (var set in present)
         {
             if (set.Group != heading && (heading = set.Group) != null && !headings.ContainsKey(heading))
-                settings.Children.Add(headings[heading] = new TextBlock { Text = heading, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 0) });
+            {
+                var h = new StackPanel();
+                h.Children.Add(new Border { Style = (Style)win.Resources["Divider"], Margin = new Thickness(0, 22, 0, 0) });
+                h.Children.Add(new TextBlock { Text = heading, Style = (Style)win.Resources["SectionHead"], Margin = new Thickness(0, 18, 0, 0) });
+                settings.Children.Add(headings[heading] = h);
+            }
             settings.Children.Add(blocks[set.Id]);
         }
         panel.Children.Add(settings);
+        var hidden = new TextBlock { Foreground = muted, TextWrapping = wrapText, Margin = new Thickness(0, 18, 0, 0) };
+        panel.Children.Add(hidden);
 
         Func<string, string> get = id => current.ContainsKey(id) ? current[id].ToLowerInvariant() : "";
         // FPS-Feld leer oder 0: dann setzt der Tipp ein Limit, ein eigenes bleibt stehen
@@ -175,53 +267,82 @@ partial class MainView
         refresh = () =>
         {
             string input = get("FrameGen.FGInput"), output = get("FrameGen.FGOutput");
-            // der Unlock im Dialog zählt sofort für die Warnung am Faktor
+            bool xe = output == "xefg" || output == "f5low", nrOn = get("DlssNr.Enabled") == "true", all = expert.IsChecked == true;
+            // der Unlock im Reiter zählt sofort für die Warnung am Faktor
             var live = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
             foreach (var kv in current) live[kv.Key] = kv.Value;
-            probe.MfgUnlock = Core.FgMfgUnlock(live);
+            probe.MfgUnlock = Core.FgMfgUnlock(live, probe.Gen);
             var shown = new Dictionary<string, bool>
             {
                 { "FrameGen.FGNvngxReplacement", output == "dlssg" || input == "nvngxfg" },
+                { "F5Low.FrameGenerator", output == "f5low" },
                 { "DLSSG.AdaMfgUnlock", probe.Gen == "RTX40" && output == "dlssg" },
                 { "MFGUnlock.RTX40", probe.Gen == "RTX40" && output == "dlssg" },
                 // auf anderen Karten nur, solange er in der INI an ist, damit man ihn ausschalten kann
                 { "DLSSG.AmpereMfgUnlock", probe.Gen == "RTX30" || probe.Gen == "RTX20" || probe.Gen == "" || initial.ContainsKey("DLSSG.AmpereMfgUnlock") && initial["DLSSG.AmpereMfgUnlock"] == "true" },
+                { "MFGUnlock.RTX2030", (probe.Gen == "RTX30" || probe.Gen == "RTX20") && output == "dlssg" || initial.ContainsKey("MFGUnlock.RTX2030") && initial["MFGUnlock.RTX2030"] != "false" },
                 { "DLSSG.InterpolationCount", output == "dlssg" || input == "dlssg" || input == "nvngxfg" },
-                { "XeFG.InterpolationCount", output == "xefg" },
-                { "DlssNr.DetailReuseInterval", get("DlssNr.Enabled") == "true" && get("DlssNr.DetailReuse") == "true" },
-                { "DlssNr.DetailReuseSpread", get("DlssNr.Enabled") == "true" && get("DlssNr.DetailReuse") == "true" },
-                { "DlssNr.SuperiorScalingPreset", get("DlssNr.Enabled") == "true" && get("DlssNr.Transfer") == "11" },
+                { "XeFG.InterpolationCount", xe },
+                { "DLSSG.Preset", output == "dlssg" || output == "f5low" && get("F5Low.FrameGenerator") == "dlssg" },
+                { "FrameGen.MotionSource", input == "upscaler" && xe },
+                { "OptiFG.HUDFix", input == "upscaler" },
+                { "XeFG.LowLatencyOutput", xe },
+                { "Sharpness.Sharpness", get("CAS.Enabled") == "true" },
+                { "Menu.FpsOverlayType", get("Menu.ShowFps") == "true" },
+                { "DlssNr.DetailReuseInterval", nrOn && get("DlssNr.DetailReuse") == "true" },
+                { "DlssNr.DetailReuseSpread", nrOn && get("DlssNr.DetailReuse") == "true" },
+                { "DlssNr.SuperiorScalingPreset", nrOn && get("DlssNr.Transfer") == "11" },
             };
             // die übrigen NR-Einstellungen nur, solange Neural Rendering an ist
             foreach (var set in present)
-                if (set.Group == "Neural Rendering" && !shown.ContainsKey(set.Id)) shown[set.Id] = get("DlssNr.Enabled") == "true";
+                if (set.Group == "Neural Rendering" && !shown.ContainsKey(set.Id)) shown[set.Id] = nrOn;
+            int more = 0;
             foreach (var set in present)
             {
                 bool show;
-                blocks[set.Id].Visibility = !shown.TryGetValue(set.Id, out show) || show ? Visibility.Visible : Visibility.Collapsed;
+                bool fits = !shown.TryGetValue(set.Id, out show) || show;
                 var o = set.Options == null ? null : set.Options.FirstOrDefault(x => Core.FgSame(x.Value, current[set.Id]));
                 string warn = Core.FgWarning(probe, set.Id, current[set.Id], get("FrameGen.FGNvngxReplacement"));
                 if (set.Id == "FrameGen.Enabled" && get(set.Id) == "true" && (input == "nofg" || output == "nofg"))
                     warn = Lang.T("Quelle und Ausgabe wählen, sonst erzeugt OptiScaler keine Zwischenbilder.", "Choose a source and an output, otherwise OptiScaler will not generate any frames in between.");
+                if (set.Id == "HDR.Enabled" && get(set.Id) == "true" && get("FrameGen.Enabled") == "true"
+                    && (output == "dlssg" || input == "dlssg" || output == "f5low" && get("F5Low.FrameGenerator") == "dlssg"))
+                    warn = Lang.T("HDR geht nicht zusammen mit DLSS-FG.", "HDR does not work together with DLSS-FG.");
+                // Fachleute-Einstellungen nur mit „Alle Einstellungen“; eine Warnung zeigt sie trotzdem, sonst sucht man den Fehler
+                bool visible = fits && (all || !set.Advanced || warn != null);
+                if (fits && !visible) more++;
+                blocks[set.Id].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
                 hints[set.Id].Text = (o != null ? o.Hint : set.Options == null ? Lang.T("Bilder pro Sekunde, die nicht überschritten werden, inklusive erzeugter Bilder. 0 = kein Limit.", "Frames per second that will not be exceeded, including generated frames. 0 = no limit.") : Lang.T("Eigener Wert: ", "Custom value: ") + current[set.Id])
                     + (warn != null ? Lang.T("\nAchtung: ", "\nWarning: ") + warn : "");
                 hints[set.Id].Foreground = warn != null ? amber : muted;
             }
             foreach (var h in headings)
                 h.Value.Visibility = present.Any(x => x.Group == h.Key && blocks[x.Id].Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+            hidden.Text = Lang.T("{0} weitere Einstellungen für Fachleute: oben „Alle Einstellungen“ einschalten.", "{0} more settings for experts: turn on “All settings” at the top.", more);
+            hidden.Visibility = more > 0 ? Visibility.Visible : Visibility.Collapsed;
             // Werte, die in dieser INI fehlen, kann der Knopf ohnehin nicht setzen
             bool active = tip.Values.All(kv => !current.ContainsKey(kv.Key) || Core.FgSame(current[kv.Key], kv.Value)
                 || (boxes.ContainsKey(kv.Key) && !noLimit(kv.Key)));
             apply.IsEnabled = !active;
-            apply.Content = active ? Lang.T("Tipp ist eingestellt", "Recommended is set") : Lang.T("Tipp übernehmen", "Use recommended");
+            bool capShown = cap != null && boxes.ContainsKey("Framerate.FramerateLimit") && noLimit("Framerate.FramerateLimit"); // ohne Feld kann der Knopf es nicht setzen
+            tipValues.Text = string.Join(" · ", parts.Where(x => x != null).Concat(capShown ? new[] { Lang.T("FPS-Limit ", "FPS limit ") + cap } : new string[0]));
+            apply.Content = active ? Lang.T("Empfehlung ist eingestellt", "Recommended is set") : Lang.T("Empfehlung übernehmen", "Use recommended");
+            SyncSaveBar();
         };
-        refresh();
+        // Checked/Unchecked statt Click: auch Umschalten per Bildschirmleser (UI Automation) löst keinen Click aus
+        RoutedEventHandler flip = (s, e) =>
+        {
+            state.expert = expert.IsChecked == true;
+            Core.SaveState(state);
+            refresh();
+        };
+        expert.Checked += flip;
+        expert.Unchecked += flip;
         apply.Click += (s, e) =>
         {
             foreach (var kv in tip.Values)
             {
-                if (radios.ContainsKey(kv.Key))
-                    foreach (var b in radios[kv.Key]) if ((string)b.Tag == kv.Value) b.IsChecked = true;
+                if (select.ContainsKey(kv.Key)) select[kv.Key](kv.Value);
                 if (boxes.ContainsKey(kv.Key) && noLimit(kv.Key)) boxes[kv.Key].Text = kv.Value;
             }
         };
@@ -240,16 +361,26 @@ partial class MainView
         };
         Func<Dictionary<string, string>> changed = () => current.Where(kv => !string.Equals(kv.Value, initial[kv.Key], StringComparison.OrdinalIgnoreCase))
             .ToDictionary(kv => kv.Key, kv => kv.Value == "" ? "auto" : kv.Value);
-        Func<Task> save = async () =>
+        bool saving = false;
+        gameSave = async () =>
         {
+            if (saving || blocked()) return;
             // Nur Geändertes schreiben: "auto" und eigene Werte bleiben, wenn man sie nicht anfasst
             var changes = changed();
             if (changes.Count == 0) { Status(Lang.T("Nichts geändert.", "Nothing changed.")); return; }
             // ein Preset für alle wirkt nur mit RenderPresetOverride=true
-            string preset, overrideOn;
+            string preset, overrideOn, cas;
             if (changes.TryGetValue("DLSS.RenderPresetForAll", out preset) && preset != "0" && values.TryGetValue("DLSS.RenderPresetOverride", out overrideOn)
                 && !overrideOn.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
                 changes["DLSS.RenderPresetOverride"] = "true";
+            // die gewählte Stärke wirkt nur mit OverrideSharpness=true, sonst nimmt RCAS den Wert des Spiels (oft 0)
+            // nur wenn Nachschärfen danach an ist: eine ausgeblendete, geänderte Stärke allein zählt nicht
+            if (!changes.TryGetValue("CAS.Enabled", out cas)) values.TryGetValue("CAS.Enabled", out cas);
+            bool casOn = cas != null && cas.Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+            if (casOn && (changes.ContainsKey("Sharpness.Sharpness") || changes.ContainsKey("CAS.Enabled")) && values.TryGetValue("Sharpness.OverrideSharpness", out overrideOn)
+                && !overrideOn.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+                changes["Sharpness.OverrideSharpness"] = "true";
+            saving = true;
             try
             {
                 Core.FgWrite(ini, changes);
@@ -264,20 +395,11 @@ partial class MainView
                     : Lang.T("Einstellungen für {0} gespeichert. Gilt beim nächsten Spielstart.", "Settings for {0} saved. Applies the next time you start the game.", row.Name));
             }
             catch (Exception ex) { Status(ex.Message, true); }
-        };
-
-        var store = new Button { Content = Lang.T("Speichern", "Save"), Style = (Style)win.Resources["Primary"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 16, 0, 0) };
-        store.SetBinding(UIElement.IsEnabledProperty, "CanFrameGen"); // gesperrt, solange das Spiel arbeitet
-        bool saving = false;
-        store.Click += async (s, e) =>
-        {
-            if (saving || blocked()) return;
-            saving = true;
-            try { await save(); }
             finally { saving = false; }
         };
-        panel.Children.Add(store);
+        gameCanSave = () => page != null && page.CanFrameGen && !saving; // gesperrt, solange das Spiel arbeitet
         gameDirty = () => changed().Count > 0;
+        refresh();
     }
 
     // Dialoge ohne Hintergrundbild: einfarbig wie das Rauchglas
@@ -903,29 +1025,31 @@ partial class MainView
         return dlg.ShowDialog() == true ? box.Text.Trim() : null;
     }
 
-    // Je Art (SR, RR, FG) eine Reihe Auswahlknöpfe und darunter der Wert im Treiber. choice[Art]: null = Standard (keine eigene Einstellung)
-    StackPanel NvPicker(List<NvPreset> now, Dictionary<string, uint?> choice, string group)
+    // Je Art (SR, RR, FG) eine Auswahlliste und darunter der Wert im Treiber. choice[Art]: null = Standard (keine eigene Einstellung); changed: nach jeder Wahl
+    StackPanel NvPicker(List<NvPreset> now, Dictionary<string, uint?> choice, Action changed = null)
     {
         var panel = new StackPanel();
         foreach (NvPreset p in now)
         {
             string kind = p.Kind, label = Core.NvKindNames[kind];
             uint? current = p.Set ? p.Value : (uint?)null;
-            choice[kind] = current; // ein nicht angebotener Wert bleibt, bis man etwas anderes wählt
-            panel.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 8) });
-            var wrap = new WrapPanel();
-            foreach (uint? v in new uint?[] { null }.Concat(Core.NvOffered[kind].Select(x => (uint?)x)))
-            {
-                string text = v == null ? Lang.T("Standard", "Default") : Core.NvPresetName(kind, v.Value);
-                var b = new RadioButton { GroupName = group + kind, Style = (Style)win.Resources["Choice"], Content = text, Margin = new Thickness(0, 0, 8, 8), IsChecked = v == current };
-                if (v == null) b.ToolTip = Lang.T("Keine eigene Einstellung: es gilt, was der Treiber sonst nimmt.", "No custom setting: whatever the driver would use otherwise applies.");
-                AutomationProperties.SetName(b, label + ": " + text);
-                uint? value = v;
-                b.Checked += (s, e) => choice[kind] = value;
-                wrap.Children.Add(b);
-            }
-            panel.Children.Add(wrap);
-            panel.Children.Add(new TextBlock { Text = Lang.T("Im Treiber: ", "In the driver: ") + (p.Set ? Core.NvPresetName(kind, p.Value) : Lang.T("nicht gesetzt", "not set")), Foreground = (Brush)win.Resources["Muted"] });
+            choice[kind] = current;
+            panel.Children.Add(new TextBlock { Text = label, Style = (Style)win.Resources["SettingTitle"], Margin = new Thickness(0, 16, 0, 8) });
+            var vals = new List<uint?> { null };
+            vals.AddRange(Core.NvOffered[kind].Select(x => (uint?)x));
+            if (current != null && !vals.Contains(current)) vals.Add(current); // ein nicht angebotener Wert bleibt wählbar, bis man etwas anderes wählt
+            var list = new ComboBox { Style = (Style)win.Resources["Picker"], Margin = new Thickness(0, 0, 0, 6) };
+            AutomationProperties.SetName(list, label);
+            foreach (uint? v in vals)
+                list.Items.Add(new ComboBoxItem
+                {
+                    Content = v == null ? Lang.T("Standard", "Default") : Core.NvPresetName(kind, v.Value),
+                    ToolTip = v == null ? Lang.T("Keine eigene Einstellung: es gilt, was der Treiber sonst nimmt.", "No custom setting: whatever the driver would use otherwise applies.") : null
+                });
+            list.SelectedIndex = vals.IndexOf(current);
+            list.SelectionChanged += (s, e) => { if (list.SelectedIndex >= 0) { choice[kind] = vals[list.SelectedIndex]; if (changed != null) changed(); } };
+            panel.Children.Add(list);
+            panel.Children.Add(new TextBlock { Text = Lang.T("Im Treiber: ", "In the driver: ") + (p.Set ? Core.NvPresetName(kind, p.Value) : Lang.T("nicht gesetzt", "not set")), Style = (Style)win.Resources["SettingHint"], Margin = new Thickness(0) });
         }
         return panel;
     }
@@ -947,7 +1071,8 @@ partial class MainView
         }
     }
 
-    // Reiter Treiber der Spielseite (host): exe vorschlagen (änderbar), Presets je Art, „Zurücksetzen“ entfernt die eigene Einstellung
+    // Reiter NVIDIA-Treiber der Spielseite (host): exe vorschlagen (änderbar), Presets je Art; gespeichert wird über die Leiste (gameSave),
+    // „Zurücksetzen“ entfernt die eigene Einstellung
     async Task EditNvPreset(GameRow row, StackPanel host)
     {
         // Platzhalter, solange der Treiber gelesen wird: sonst steht eine leere Glaskarte da
@@ -969,10 +1094,10 @@ partial class MainView
         host.Children.Clear();
         var muted = (Brush)win.Resources["Muted"];
         var panel = host;
-        panel.Children.Add(new TextBlock { Text = Lang.T("Spiel-exe", "Game exe"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        panel.Children.Add(new TextBlock { Text = Lang.T("Spielprogramm", "Game program"), Style = (Style)win.Resources["SettingTitle"], Margin = new Thickness(0, 0, 0, 6) });
         var exeText = new TextBlock { Text = exe ?? Lang.T("Keine exe gefunden. Bitte wählen.", "No exe found. Please choose one."), ToolTip = exe, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        var change = new Button { Content = Lang.T("Ändern …", "Change …"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(8, 0, 0, 0) };
-        AutomationProperties.SetName(change, Lang.T("exe ändern", "Change exe"));
+        var change = new Button { Content = Lang.T("Anderes wählen …", "Choose another …"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(8, 0, 0, 0) };
+        AutomationProperties.SetName(change, Lang.T("Anderes Spielprogramm wählen", "Choose another game program"));
         DockPanel.SetDock(change, Dock.Right);
         var line = new DockPanel();
         line.Children.Add(change);
@@ -987,27 +1112,25 @@ partial class MainView
         {
             choice.Clear();
             holder.Children.Clear();
-            holder.Children.Add(NvPicker(list, choice, "game"));
+            holder.Children.Add(NvPicker(list, choice, SyncSaveBar));
             initial = new Dictionary<string, uint?>(choice);
+            SyncSaveBar();
         };
         show(now);
         panel.Children.Add(new TextBlock
         {
-            Text = Lang.T("Gilt im NVIDIA-Treiber für dieses Spiel ab dem nächsten Start und geht dem globalen Preset vor, auch ohne OptiScaler. "
-                + "Das Preset im Reiter OptiScaler wirkt dagegen nur mit OptiScaler. Eine Einstellung in der NVIDIA App kann diese überschreiben.",
-                "Applies in the NVIDIA driver for this game from the next start and takes precedence over the global preset, even without OptiScaler. "
-                + "The preset in the OptiScaler tab, in contrast, only works with OptiScaler. A setting in the NVIDIA app can override this."),
+            Text = Lang.T("Gilt ab dem nächsten Spielstart, auch ohne OptiScaler. Das DLSS-Preset im Reiter Grafik wirkt dagegen nur mit OptiScaler. "
+                + "Eine Einstellung in der NVIDIA App kann diese überschreiben.",
+                "Applies from the next game start, even without OptiScaler. The DLSS preset in the Graphics tab, in contrast, only works with OptiScaler. "
+                + "A setting in the NVIDIA app can override this."),
             Foreground = muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0)
         });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
-        var ok = new Button { Content = Lang.T("Speichern", "Save"), Style = (Style)win.Resources["Primary"], Margin = new Thickness(0, 0, 8, 0) };
-        var reset = new Button { Content = Lang.T("Zurücksetzen", "Reset"), Style = (Style)win.Resources["Quiet"], Margin = new Thickness(0, 0, 8, 0), ToolTip = Lang.T("Entfernt die eigene Einstellung dieses Spiels im Treiber.", "Removes this game's custom setting in the driver.") };
-        buttons.Children.Add(ok);
-        buttons.Children.Add(reset);
-        panel.Children.Add(buttons);
+        var reset = new Button { Content = Lang.T("Auf Standard zurücksetzen", "Reset to default"), Style = (Style)win.Resources["Quiet"], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 16, 0, 0), ToolTip = Lang.T("Entfernt die eigene Einstellung dieses Spiels im Treiber.", "Removes this game's custom setting in the driver.") };
+        panel.Children.Add(reset);
         // während des Speicherns nicht fragen: der Schreibvorgang läuft auch nach dem Verlassen weiter
         gameDirty = () => !saving && initial != null && Core.NvKinds.Any(k => choice[k] != initial[k]);
-        ok.IsEnabled = reset.IsEnabled = exe != null;
+        gameCanSave = () => exe != null && !saving;
+        reset.IsEnabled = exe != null;
         Func<bool, Task<bool>> apply = async all =>
         {
             state.exes[row.Dir] = exe;
@@ -1019,11 +1142,14 @@ partial class MainView
             return done;
         };
         // die Seite bleibt offen: danach den Treiber neu lesen, damit „Im Treiber“ den neuen Stand zeigt
+        Func<Task> mySave = null; // dieser Reiter; „Verwerfen“ prüft, ob gerade er schreibt
         Func<bool, Task> run = async all =>
         {
             string target = exe;
             saving = true;
-            ok.IsEnabled = reset.IsEnabled = change.IsEnabled = holder.IsEnabled = false; // kein zweiter Schreibvorgang, solange der erste läuft
+            savingTab = mySave; // sperrt „Verwerfen“ dieses Reiters, auch beim Zurücksetzen
+            SyncSaveBar();
+            reset.IsEnabled = change.IsEnabled = holder.IsEnabled = false; // kein zweiter Schreibvorgang, solange der erste läuft
             try
             {
                 // fehlgeschlagen oder nichts geändert: die Auswahl bleibt stehen
@@ -1038,25 +1164,36 @@ partial class MainView
             finally
             {
                 saving = false;
-                ok.IsEnabled = reset.IsEnabled = change.IsEnabled = holder.IsEnabled = true;
+                if (savingTab == mySave) savingTab = null;
+                reset.IsEnabled = change.IsEnabled = holder.IsEnabled = true;
+                if (shown()) SyncSaveBar();
             }
         };
-        ok.Click += async (s, e) => await run(false);
+        mySave = () => run(false);
+        gameSave = mySave;
         reset.Click += async (s, e) => await run(true);
         change.Click += async (s, e) =>
         {
             var pick = new OpenFileDialog { Filter = Lang.T("Spiel-EXE (*.exe)|*.exe", "Game EXE (*.exe)|*.exe"), Title = Lang.T("exe von {0}", "exe of {0}", row.Name), InitialDirectory = exe != null ? System.IO.Path.GetDirectoryName(exe) : row.Dir };
             if (pick.ShowDialog(win) != true) return;
             string picked = pick.FileName;
-            ok.IsEnabled = reset.IsEnabled = false; // erst speichern, wenn die Werte der neuen exe stehen
+            reset.IsEnabled = false; // erst speichern, wenn die Werte der neuen exe stehen
+            change.IsEnabled = false; // eine zweite Wahl darf die erste nicht überholen
+            exe = null; // sperrt auch die Leiste
+            SyncSaveBar();
             List<NvPreset> fresh;
             try { fresh = await Task.Run(() => Core.NvRead(picked)); }
-            catch (Exception ex) { exeText.Text = Lang.T("Treiber nicht lesbar: {0}", "Cannot read the driver: {0}", ex.Message); exe = null; return; }
+            catch (Exception ex) { exeText.Text = Lang.T("Treiber nicht lesbar: {0}", "Cannot read the driver: {0}", ex.Message); SyncSaveBar(); return; }
+            finally { change.IsEnabled = true; }
+            if (!shown()) return; // Reiter inzwischen verlassen: eine neuere Seite gilt, nicht dieses Ergebnis
             exe = picked;
+            // die Wahl gilt sofort, auch wenn kein Preset geändert wird: sonst gäbe es keinen Weg, sie zu speichern
+            state.exes[row.Dir] = exe;
+            Core.SaveState(state);
             exeText.Text = exe;
             exeText.ToolTip = exe;
             show(fresh);
-            ok.IsEnabled = reset.IsEnabled = shown();
+            reset.IsEnabled = shown();
         };
     }
 }

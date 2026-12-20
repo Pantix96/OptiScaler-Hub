@@ -167,6 +167,82 @@
       </Setter>
     </Style>
 
+    <!-- Auswahlliste: Feld wie Field, aufgeklappte Liste wie das Kontextmenü. Tag eines Eintrags = Marke rechts (z. B. „Tipp“) -->
+    <Style x:Key="PickerItem" TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Grid>
+              <Border x:Name="B" Background="Transparent" CornerRadius="9" Padding="12,8">
+                <DockPanel>
+                  <TextBlock x:Name="Check" DockPanel.Dock="Right" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Green}" Margin="16,0,0,0"
+                             VerticalAlignment="Center" Visibility="Hidden"/>
+                  <TextBlock x:Name="Mark" DockPanel.Dock="Right" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{StaticResource Green}"
+                             FontSize="11" FontWeight="SemiBold" Margin="12,1,0,0" VerticalAlignment="Center"/>
+                  <ContentPresenter VerticalAlignment="Center"/>
+                </DockPanel>
+              </Border>
+              <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="0,7" CornerRadius="1.5" Background="{StaticResource Green}" Visibility="Hidden"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="B" Property="Background" Value="{StaticResource Chosen}"/>
+                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Mark" Property="Visibility" Value="Collapsed"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Picker" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#F5F5F7"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MinWidth" Value="220"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="ItemContainerStyle" Value="{StaticResource PickerItem}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <!-- Rand wie Field: 3:1 zur Fläche, grün mit Tastaturfokus -->
+              <Border x:Name="B" Background="{StaticResource Raised}" BorderBrush="#8E8E93" BorderThickness="1" CornerRadius="10"/>
+              <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <DockPanel IsHitTestVisible="False" Margin="12,7,12,7">
+                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="14,1,0,0" VerticalAlignment="Center"/>
+                <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"/>
+              </DockPanel>
+              <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                <Grid Margin="0,4,12,12" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                  <Border Background="#0A0C0E" CornerRadius="14">
+                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.5"/></Border.Effect>
+                  </Border>
+                  <Border Background="#F20A0C0E" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="5">
+                    <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                  </Border>
+                </Grid>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource HoverBg}"/></Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Green}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="Menu" TargetType="ContextMenu">
       <Setter Property="Template">
         <Setter.Value>
@@ -178,7 +254,8 @@
               </Border>
               <!-- Rauchglas fast deckend: das Menü liegt über Covern, die Schrift muss lesbar bleiben -->
               <Border Background="#F20A0C0E" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="200">
-                <StackPanel IsItemsHost="True"/>
+                <!-- ItemsPresenter statt festem StackPanel: das A–Z-Raster setzt ein eigenes ItemsPanel -->
+                <ItemsPresenter/>
               </Border>
             </Grid>
           </ControlTemplate>
@@ -204,7 +281,7 @@
                   <!-- Häkchen nur bei ankreuzbaren Einträgen, die gewählt sind -->
                   <TextBlock x:Name="Check" DockPanel.Dock="Right" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Green}" Margin="16,0,0,0"
                              VerticalAlignment="Center" Visibility="Collapsed"/>
-                  <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                  <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                 </DockPanel>
               </Border>
               <!-- Balken zusätzlich zur Fläche: das Grau allein hebt sich kaum ab -->
@@ -286,6 +363,33 @@
       <Setter Property="CornerRadius" Value="14"/>
       <Setter Property="Padding" Value="20"/>
       <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+    <!-- Einstellungen: Abschnittsüberschrift, Titel und Hinweis einer Zeile, Trennlinie zwischen Zeilen einer Karte, Eintrag der linken Bereichsliste -->
+    <Style x:Key="SectionHead" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,18,0,10"/>
+    </Style>
+    <Style x:Key="SettingTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style x:Key="SettingHint" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="0,4,0,0"/>
+    </Style>
+    <Style x:Key="Divider" TargetType="Border">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="{StaticResource Line}"/>
+      <Setter Property="Margin" Value="0,16"/>
+    </Style>
+    <Style x:Key="NavItem" TargetType="Button" BasedOn="{StaticResource Tab}">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="12,9"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
     </Style>
   </Window.Resources>
 
@@ -389,11 +493,30 @@
           </StackPanel>
         </Border>
       </DockPanel>
-      <!-- reine Anzeige; Rauchglas: die Zeile liegt sonst bei kleinem Fenster auf der hellsten grünen Bahn (Kontrast unter 4,5:1) -->
-      <Border x:Name="CountBar" Grid.Row="1" Margin="0,6,8,14" MinHeight="28" HorizontalAlignment="Left" Padding="10,0"
-              Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10">
-        <TextBlock x:Name="CountText" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-      </Border>
+      <!-- Suche, Anfangsbuchstabe und Zähler in einer Zeile; mit Auswahl ersetzt die Auswahl-Leiste die ganze Zeile -->
+      <DockPanel x:Name="CountBar" Grid.Row="1" Margin="0,6,8,14" LastChildFill="False">
+        <!-- Suchfeld (Strg+F); Esc leert erst die Filter. Platzhalter und Löschen-Knopf schaltet MainView.SyncSearch -->
+        <Grid Width="240" VerticalAlignment="Center">
+          <TextBox x:Name="GameSearch" Style="{StaticResource Field}" Background="{StaticResource Panel}" Padding="30,5,30,5" FontSize="12"
+                   AutomationProperties.Name="Spiel suchen" ToolTip="Spiel nach Namen suchen (Strg+F)"/>
+          <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource Sub}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+          <TextBlock x:Name="GameSearchHint" Text="Spiel suchen …" FontSize="12" Foreground="{StaticResource Sub}" Margin="31,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+          <Button x:Name="GameSearchClear" Tag="search-clear" Style="{StaticResource Icon}" Content="&#xE711;" FontSize="10" Padding="6" Margin="0,0,3,0"
+                  HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Suche leeren (Esc)" AutomationProperties.Name="Suche leeren"/>
+        </Grid>
+        <!-- A–Z: Raster aus Buchstaben (MainView.FillLetters); gewählter Buchstabe steht im Knopf, grüner Rand. Rauchglas wie beim Zähler -->
+        <Button x:Name="LetterButton" Tag="letters" Style="{StaticResource Quiet}" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" Padding="12,5" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"
+                Content="A–Z" ToolTip="Nach Anfangsbuchstaben filtern" AutomationProperties.Name="Nach Anfangsbuchstaben filtern">
+          <Button.ContextMenu>
+            <ContextMenu Style="{StaticResource Menu}"/>
+          </Button.ContextMenu>
+        </Button>
+        <!-- reine Anzeige; Rauchglas: die Zeile liegt sonst bei kleinem Fenster auf der hellsten grünen Bahn (Kontrast unter 4,5:1) -->
+        <Border MinHeight="28" Margin="10,0,0,0" Padding="10,0" VerticalAlignment="Center"
+                Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10">
+          <TextBlock x:Name="CountText" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </Border>
+      </DockPanel>
       <!-- mehr Bildbereich oben (12 px) und links (8 px), als Rand der Liste zurückgegeben: ein angehobenes Bild wird am Rand nicht abgeschnitten -->
       <ScrollViewer x:Name="GamesScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="-8,-12,0,0">
         <!-- rechter Rand -14: der Abstand der letzten Karte darf unter die Bildlaufleiste, so enden die Karten bündig mit der Kopfzeile -->
@@ -543,224 +666,291 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </ScrollViewer>
-      <TextBlock x:Name="EmptyText" Grid.Row="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
-                 Text="Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen."/>
+      <StackPanel Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock x:Name="EmptyText" Visibility="Collapsed" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Foreground="{StaticResource Muted}"
+                   Text="Keine Spiele in der Liste. Füge ein Spiel hinzu oder suche in den Einstellungen nach Spielen."/>
+        <!-- nur wenn Suche oder Buchstabe alle Karten ausblenden -->
+        <Button x:Name="FilterReset" Tag="filter-reset" Style="{StaticResource Quiet}" Padding="14,6" FontSize="12" Margin="0,12,0,0" HorizontalAlignment="Center"
+                Visibility="Collapsed" Content="Filter zurücksetzen"/>
+      </StackPanel>
     </Grid>
 
-    <!-- Seite: Einstellungen -->
-    <!-- rechter Rand wie bei der Liste: die Bildlaufleiste steht 18 vom Fensterrand, der Inhalt endet bei 26 -->
-    <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,18,0">
-      <StackPanel Margin="26,18,0,8">
+    <!-- Seite: Einstellungen. Links fünf Bereiche (springen zum Abschnitt, folgen dem Bildlauf: MainView.SyncSettingsNav), rechts die Abschnitte.
+         Unter 900 breit entfällt die linke Spalte. Zusammengehöriges steht in einer Karte, getrennt durch Linien. -->
+    <Grid x:Name="SettingsPage" Visibility="Collapsed" Margin="26,18,0,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="SettingsNavColumn" Width="252"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.ColumnSpan="2" Margin="0,0,26,0">
         <Button x:Name="BackButton" Tag="nav-games" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Padding="12,5" FontSize="12" Margin="0,0,0,12"
-                AutomationProperties.Name="Zurück">
+                AutomationProperties.Name="Zurück" ToolTip="Zurück zur Spieleliste (Esc)">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="0,1,8,0" VerticalAlignment="Center"/>
             <TextBlock Text="Zurück"/>
           </StackPanel>
         </Button>
-        <TextBlock Text="Einstellungen" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,18"/>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button x:Name="LangDe" Tag="lang-de" Style="{StaticResource Quiet}" Content="Deutsch" Margin="0,0,8,0" AutomationProperties.Name="Deutsch"/>
-              <Button x:Name="LangEn" Tag="lang-en" Style="{StaticResource Quiet}" Content="English" AutomationProperties.Name="English"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Sprache" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Sprache der Oberfläche. Gilt ab dem nächsten Start der App."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <Button x:Name="ScanButton" Tag="scan" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Spiele suchen" VerticalAlignment="Center"
-                    ToolTip="Sucht in Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen Bibliotheksordnern. Entfernte Spiele bleiben draußen."/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Spiele suchen" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Findet installierte Spiele aus Steam, anderen Launchern und deinen Bibliotheksordnern. Aus der Liste entfernte Spiele bleiben draußen."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <CheckBox x:Name="AllGamesSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Auch Spiele ohne DLSS, FSR oder XeSS"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Auch Spiele ohne DLSS, FSR oder XeSS" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="OptiScaler F5 läuft auch in Spielen ohne eigenen Upscaler. Ausgeschaltet nimmt die Suche nur Spiele mit DLSS, FSR oder XeSS auf."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <StackPanel>
-            <DockPanel>
-              <Button x:Name="LibAddButton" Tag="lib-add" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Ordner hinzufügen" VerticalAlignment="Center"
-                      AutomationProperties.Name="Bibliotheksordner hinzufügen"/>
-              <StackPanel Margin="0,0,20,0">
-                <TextBlock Text="Bibliotheksordner" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Text="Ordner, in denen deine Spielordner liegen, etwa D:\Games. Ihre Unterordner mit einem Spiel kommen beim Suchen in die Liste."/>
-              </StackPanel>
-            </DockPanel>
-            <!-- MainView.ShowLibraries: eine Zeile je Ordner mit „Entfernen“ -->
-            <StackPanel x:Name="LibraryList"/>
-          </StackPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <Button Tag="covers-redo" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Bilder neu zuordnen" VerticalAlignment="Center"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Bilder und Namen" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Fragt Steam erneut nach Bildern, die bisher fehlten, und sucht Spiele ohne Treffer noch einmal im Steam-Store. Eigene Bilder und Namen bleiben."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <!-- MainView.MarkCardSize färbt die gewählte Größe -->
-            <StackPanel x:Name="CardSizes" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button Tag="cardsize" CommandParameter="compact" Content="Kompakt" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Kompakt"/>
-              <Button Tag="cardsize" CommandParameter="normal" Content="Normal" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Normal"/>
-              <Button Tag="cardsize" CommandParameter="large" Content="Groß" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Groß" Margin="0"/>
-            </StackPanel>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Kartengröße" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Wie groß die Spiele in der Liste erscheinen."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <Button Tag="backups" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Sicherungen anzeigen" VerticalAlignment="Center"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Sicherungen" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="DLSS-Dateien, die beim Aktualisieren ersetzt wurden, je Spiel. Einzeln oder je Spiel zurückholen."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <!-- nur mit NVIDIA-Karte sichtbar (MainView.ShowNvidia) -->
-        <Border x:Name="NvCard" Style="{StaticResource Card}" Visibility="Collapsed">
-          <StackPanel>
-            <DockPanel>
-              <Button Tag="nv-global" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Übernehmen" VerticalAlignment="Top"
-                      AutomationProperties.Name="DLSS-Presets übernehmen"/>
-              <StackPanel Margin="0,0,20,0">
-                <TextBlock Text="DLSS-Presets (Treiber, global)" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Text="Gilt für jedes DLSS-Spiel ab dem nächsten Start, auch ohne OptiScaler. Ein Preset pro Spiel (Spielseite, Reiter Treiber) geht vor. Die NVIDIA App schreibt dieselben Einstellungen."/>
-              </StackPanel>
-            </DockPanel>
-            <!-- MainView.ShowNvGlobal: je Art eine Reihe Auswahlknöpfe und der Wert im Treiber -->
-            <StackPanel x:Name="NvGlobal"/>
-          </StackPanel>
-        </Border>
-        <Border x:Name="IndicatorCard" Style="{StaticResource Card}" Visibility="Collapsed">
-          <DockPanel>
-            <CheckBox x:Name="IndicatorSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="DLSS-Indikator im Spiel"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="DLSS-Indikator im Spiel" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Zeigt im Spiel an, welche DLSS-Version und welches Preset laufen. Braucht Administratorrechte: Windows fragt nach. Gilt nach einem Neustart des Spiels."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <CheckBox x:Name="BackgroundSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Windows-Meldung bei neuer Version"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Windows-Meldung bei neuer Version" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Prüft bei der Anmeldung und alle 6 Stunden. Bei „Nicht stören“ landet die Meldung im Benachrichtigungscenter. Im Spiel meldet OptiScaler neue Versionen selbst."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <StackPanel>
-            <TextBlock Text="Paketversion" FontSize="14" FontWeight="SemiBold"/>
-            <TextBlock x:Name="LatestText" Text="Suche neueste Version" Foreground="{StaticResource Muted}" Margin="0,4,0,12" TextWrapping="Wrap"/>
-            <WrapPanel>
-              <Button Tag="github-f5" Style="{StaticResource Quiet}" Margin="0,0,8,0" ToolTip="github.com/janblade/OptiScaler-F5-DLSSNR-Multipass im Browser öffnen" AutomationProperties.Name="OptiScaler F5 auf GitHub">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
-                  <TextBlock Text="OptiScaler F5"/>
-                </StackPanel>
-              </Button>
-            </WrapPanel>
-          </StackPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <StackPanel>
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top">
-                <Button Tag="model-fetch" Style="{StaticResource Quiet}" Content="Neueste laden"
-                        ToolTip="Neueste passende nvngx_dlssnr.dll aus dlssnr-runtimes laden, prüfen und in den Vorrat legen" AutomationProperties.Name="Neueste Modell-Datei laden"/>
-                <Button Tag="model-pick" Style="{StaticResource Quiet}" Content="Modell-Datei wählen…" Margin="0,8,0,0"
-                        ToolTip="Eine nvngx_dlssnr.dll wählen: die App prüft die Prüfsumme und legt eine bekannte Fassung in den Vorrat" AutomationProperties.Name="Modell-Datei wählen"/>
-              </StackPanel>
-              <StackPanel Margin="0,0,20,0">
-                <TextBlock Text="Modell-Datei für Neural Rendering" FontSize="14" FontWeight="SemiBold"/>
-                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Text="F5 braucht nvngx_dlssnr.dll. Die App lädt sie bei der Installation von F5 aus dlssnr-runtimes, passend zur Grafikkarte: RTX 50 das NVIDIA-Original, RTX 20, 30 und 40 die veränderte Fassung. Vor dem Übernehmen prüft sie das NVIDIA-Original an der Signatur von NVIDIA, die veränderte Fassung an einer festen Prüfsumme. Danach kommt sie aus dem Vorrat. Eine eigene Datei kannst du weiter wählen."/>
-              </StackPanel>
-            </DockPanel>
-            <TextBlock x:Name="ModelText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12" Text="Prüfe den Vorrat …"/>
-            <WrapPanel>
-              <Button Tag="dlssnr-guide" Style="{StaticResource Quiet}" ToolTip="Anleitung INSTALL-DLSSNR.md von F5 zur Modell-Datei nvngx_dlssnr.dll im Browser öffnen"
-                      AutomationProperties.Name="Anleitung zur Modell-Datei (F5)">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
-                  <TextBlock Text="Anleitung von F5"/>
-                </StackPanel>
-              </Button>
-              <Button Tag="dlssnr-runtimes" Style="{StaticResource Quiet}" Margin="8,0,0,0" ToolTip="github.com/janblade/dlssnr-runtimes/releases im Browser öffnen: von dort lädt die App die Modell-Datei"
-                      AutomationProperties.Name="Quelle dlssnr-runtimes">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
-                  <TextBlock Text="Quelle dlssnr-runtimes"/>
-                </StackPanel>
-              </Button>
-            </WrapPanel>
-          </StackPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <Button x:Name="AppUpdateButton" Tag="app-update" DockPanel.Dock="Right" Style="{StaticResource Solid}" Padding="14,7" FontSize="12" Content="Aktualisieren…" VerticalAlignment="Center"
-                    Visibility="Collapsed" ToolTip="Neue Version von GitHub laden, prüfen und die App neu starten" AutomationProperties.Name="App aktualisieren"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="App-Version" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock x:Name="AppUpdateText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Suche neue Version der App …"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Die App sucht bei jedem Start und mit „Nach Updates suchen“ auf GitHub nach einer neuen Version. Installiert wird nur nach Rückfrage."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <Button Tag="open-home" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Datenordner öffnen" VerticalAlignment="Center"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="Datenordner" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Spieleliste, eigene Bilder, heruntergeladene Pakete, ReShade-Dateien und Fehlerprotokoll dieser App."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <DockPanel>
-            <Button Tag="remove-all" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="#FF8A80" Content="Alle Daten und Einträge entfernen…" VerticalAlignment="Center"
-                    AutomationProperties.Name="Alle Daten und Einträge entfernen"/>
-            <StackPanel Margin="0,0,20,0">
-              <TextBlock Text="App entfernen" FontSize="14" FontWeight="SemiBold"/>
-              <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
-                         Text="Die App ist eine einzelne exe und richtet nichts ein. Hier löschst du ihren Datenordner und ihre Einträge in Windows; die Spiele bleiben, wie sie sind."/>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-        <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="12" Margin="2,0,0,0"/>
+        <DockPanel Margin="0,0,0,16">
+          <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+          <TextBlock Text="Einstellungen" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold"/>
+        </DockPanel>
       </StackPanel>
-    </ScrollViewer>
+
+      <!-- Bereiche: CommandParameter = Name der Abschnittsüberschrift. Auf Rauchglas: grauer Text läge sonst auf der hellen Bahn des Hintergrunds -->
+      <Border x:Name="SettingsNavCard" Grid.Row="1" Style="{StaticResource Card}" Padding="5,5,5,1" Margin="0,0,18,0" VerticalAlignment="Top">
+      <StackPanel x:Name="SettingsNav">
+        <Button Tag="settings-jump" CommandParameter="SecGeneral" Style="{StaticResource NavItem}" AutomationProperties.Name="Allgemein">
+          <StackPanel Orientation="Horizontal" Width="190">
+            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" Margin="0,1,12,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Allgemein"/>
+          </StackPanel>
+        </Button>
+        <Button Tag="settings-jump" CommandParameter="SecGames" Style="{StaticResource NavItem}" AutomationProperties.Name="Spiele finden">
+          <StackPanel Orientation="Horizontal" Width="190">
+            <TextBlock Text="&#xE7FC;" FontFamily="Segoe MDL2 Assets" Margin="0,1,12,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Spiele finden"/>
+          </StackPanel>
+        </Button>
+        <Button Tag="settings-jump" CommandParameter="SecGraphics" Style="{StaticResource NavItem}" AutomationProperties.Name="Grafik">
+          <StackPanel Orientation="Horizontal" Width="190">
+            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" Margin="0,1,12,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Grafik"/>
+          </StackPanel>
+        </Button>
+        <Button Tag="settings-jump" CommandParameter="SecUpdates" Style="{StaticResource NavItem}" AutomationProperties.Name="Updates und Sicherungen">
+          <StackPanel Orientation="Horizontal" Width="190">
+            <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" Margin="0,1,12,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Updates und Sicherungen" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </Button>
+        <Button Tag="settings-jump" CommandParameter="SecData" Style="{StaticResource NavItem}" AutomationProperties.Name="App und Daten">
+          <StackPanel Orientation="Horizontal" Width="190">
+            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" Margin="0,1,12,0" VerticalAlignment="Center"/>
+            <TextBlock Text="App und Daten"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      </Border>
+
+      <!-- rechter Rand wie bei der Liste: die Bildlaufleiste steht 18 vom Fensterrand, der Inhalt endet bei 26 -->
+      <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,18,0">
+        <StackPanel Margin="0,0,8,8" MaxWidth="900" HorizontalAlignment="Left">
+
+          <TextBlock x:Name="SecGeneral" Text="Allgemein" Style="{StaticResource SectionHead}" Margin="0,0,0,10"/>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button x:Name="LangDe" Tag="lang-de" Style="{StaticResource Quiet}" Content="Deutsch" Margin="0,0,8,0" AutomationProperties.Name="Deutsch"/>
+                  <Button x:Name="LangEn" Tag="lang-en" Style="{StaticResource Quiet}" Content="English" AutomationProperties.Name="English"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Sprache" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}" Text="Gilt ab dem nächsten Start der App."/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <!-- MainView.MarkCardSize färbt die gewählte Größe -->
+                <StackPanel x:Name="CardSizes" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Tag="cardsize" CommandParameter="compact" Content="Kompakt" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Kompakt"/>
+                  <Button Tag="cardsize" CommandParameter="normal" Content="Normal" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Normal"/>
+                  <Button Tag="cardsize" CommandParameter="large" Content="Groß" Style="{StaticResource Tab}" AutomationProperties.Name="Kartengröße: Groß" Margin="0"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Kartengröße" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}" Text="Wie groß die Spiele in der Liste erscheinen."/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <CheckBox x:Name="BackgroundSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Windows-Meldung bei neuer Version"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Windows-Meldung bei neuer Version" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Prüft bei der Anmeldung und alle 6 Stunden. Bei „Nicht stören“ landet die Meldung im Benachrichtigungscenter. Im Spiel meldet OptiScaler neue Versionen selbst."/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+
+          <TextBlock x:Name="SecGames" Text="Spiele finden" Style="{StaticResource SectionHead}"/>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <DockPanel>
+                <Button x:Name="ScanButton" Tag="scan" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Spiele suchen" VerticalAlignment="Center"
+                        ToolTip="Sucht in Steam, Epic, GOG, Ubisoft Connect, EA app, Battle.net, Xbox und deinen Spieleordnern. Entfernte Spiele bleiben draußen."/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Installierte Spiele suchen" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Sucht in Steam, anderen Launchern und deinen Spieleordnern. Aus der Liste entfernte Spiele bleiben draußen."/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <CheckBox x:Name="AllGamesSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Auch Spiele ohne DLSS, FSR oder XeSS"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Auch Spiele ohne DLSS, FSR oder XeSS" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="OptiScaler F5 läuft auch in Spielen ohne eigenen Upscaler. Aus: Die Suche nimmt nur Spiele mit DLSS, FSR oder XeSS auf."/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <Button x:Name="LibAddButton" Tag="lib-add" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Ordner hinzufügen" VerticalAlignment="Top"
+                        AutomationProperties.Name="Spieleordner hinzufügen"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Spieleordner" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Ordner, in denen deine Spiele liegen, etwa D:\Games. Jeder Unterordner mit einem Spiel kommt beim Suchen in die Liste."/>
+                </StackPanel>
+              </DockPanel>
+              <!-- MainView.ShowLibraries: eine Zeile je Ordner mit „Entfernen“ -->
+              <StackPanel x:Name="LibraryList"/>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <Button Tag="covers-redo" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Bilder neu suchen" VerticalAlignment="Center"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Bilder und Namen" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Holt fehlende Bilder bei Steam und sucht Spiele ohne Treffer noch einmal im Steam-Store. Eigene Bilder und Namen bleiben."/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+
+          <TextBlock x:Name="SecGraphics" Text="Grafik" Style="{StaticResource SectionHead}"/>
+          <!-- nur mit NVIDIA-Karte sichtbar (MainView.ShowNvidia) -->
+          <Border x:Name="NvCard" Style="{StaticResource Card}" Visibility="Collapsed">
+            <StackPanel>
+              <DockPanel>
+                <Button Tag="nv-global" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Übernehmen" VerticalAlignment="Top"
+                        AutomationProperties.Name="DLSS-Presets übernehmen"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="DLSS-Presets für alle Spiele" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Gilt im NVIDIA-Treiber für jedes DLSS-Spiel ab dem nächsten Start, auch ohne OptiScaler. Ein Preset für ein einzelnes Spiel (Spielseite, Reiter NVIDIA-Treiber) geht vor. Die NVIDIA App ändert dieselben Werte."/>
+                </StackPanel>
+              </DockPanel>
+              <!-- MainView.ShowNvGlobal: je Art eine Reihe Auswahlknöpfe und der Wert im Treiber -->
+              <StackPanel x:Name="NvGlobal"/>
+              <StackPanel x:Name="IndicatorCard" Visibility="Collapsed">
+                <Border Style="{StaticResource Divider}"/>
+                <DockPanel>
+                  <CheckBox x:Name="IndicatorSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="DLSS-Anzeige im Spiel"/>
+                  <StackPanel Margin="0,0,20,0">
+                    <TextBlock Text="DLSS-Anzeige im Spiel" Style="{StaticResource SettingTitle}"/>
+                    <TextBlock Style="{StaticResource SettingHint}"
+                               Text="Blendet im Spiel ein, welche DLSS-Version und welches Preset laufen. Braucht Administratorrechte: Windows fragt nach. Gilt nach einem Neustart des Spiels."/>
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top">
+                  <Button Tag="model-fetch" Style="{StaticResource Quiet}" Content="Neueste laden"
+                          ToolTip="Neueste passende nvngx_dlssnr.dll aus dlssnr-runtimes laden, prüfen und in den Vorrat legen" AutomationProperties.Name="Neueste Modell-Datei laden"/>
+                  <Button Tag="model-pick" Style="{StaticResource Quiet}" Content="Modell-Datei wählen…" Margin="0,8,0,0"
+                          ToolTip="Eine nvngx_dlssnr.dll wählen: die App prüft die Prüfsumme und legt eine bekannte Fassung in den Vorrat" AutomationProperties.Name="Modell-Datei wählen"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Modell-Datei für Neural Rendering" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Neural Rendering braucht nvngx_dlssnr.dll. Die App lädt sie bei der Installation von F5 aus dlssnr-runtimes, passend zur Grafikkarte, und prüft sie vorher: das NVIDIA-Original für RTX 50 an NVIDIAs Signatur, die veränderte Fassung für RTX 20 bis 40 an einer festen Prüfsumme."/>
+                </StackPanel>
+              </DockPanel>
+              <TextBlock x:Name="ModelText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,12" Text="Prüfe den Vorrat …"/>
+              <WrapPanel>
+                <Button Tag="dlssnr-guide" Style="{StaticResource Quiet}" ToolTip="Anleitung INSTALL-DLSSNR.md von F5 zur Modell-Datei nvngx_dlssnr.dll im Browser öffnen"
+                        AutomationProperties.Name="Anleitung zur Modell-Datei (F5)">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Anleitung von F5"/>
+                  </StackPanel>
+                </Button>
+                <Button Tag="dlssnr-runtimes" Style="{StaticResource Quiet}" Margin="8,0,0,0" ToolTip="github.com/janblade/dlssnr-runtimes/releases im Browser öffnen: von dort lädt die App die Modell-Datei"
+                        AutomationProperties.Name="Quelle dlssnr-runtimes">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Quelle dlssnr-runtimes"/>
+                  </StackPanel>
+                </Button>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <TextBlock x:Name="SecUpdates" Text="Updates und Sicherungen" Style="{StaticResource SectionHead}"/>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <DockPanel>
+                <Button Tag="github-f5" DockPanel.Dock="Right" Style="{StaticResource Quiet}" VerticalAlignment="Center"
+                        ToolTip="github.com/janblade/OptiScaler-F5-DLSSNR-Multipass im Browser öffnen" AutomationProperties.Name="OptiScaler F5 auf GitHub">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="GitHub"/>
+                  </StackPanel>
+                </Button>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="OptiScaler F5" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock x:Name="LatestText" Text="Suche neueste Version" Style="{StaticResource SettingHint}"/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <Button x:Name="AppUpdateButton" Tag="app-update" DockPanel.Dock="Right" Style="{StaticResource Solid}" Padding="14,7" FontSize="12" Content="Aktualisieren…" VerticalAlignment="Center"
+                        Visibility="Collapsed" ToolTip="Neue Version von GitHub laden, prüfen und die App neu starten" AutomationProperties.Name="App aktualisieren"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Diese App" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock x:Name="AppUpdateText" Style="{StaticResource SettingHint}" Text="Suche neue Version der App …"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Die App sucht bei jedem Start und mit „Nach Updates suchen“ auf GitHub nach einer neuen Version. Installiert wird nur nach Rückfrage."/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <Button Tag="backups" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Sicherungen anzeigen" VerticalAlignment="Center"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Sicherungen" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="DLSS-Dateien, die beim Aktualisieren ersetzt wurden, für alle Spiele. Einzeln oder je Spiel zurückholen."/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+
+          <TextBlock x:Name="SecData" Text="App und Daten" Style="{StaticResource SectionHead}"/>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <DockPanel>
+                <Button Tag="open-home" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="Datenordner öffnen" VerticalAlignment="Center"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="Datenordner" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Spieleliste, eigene Bilder, heruntergeladene Pakete, ReShade-Dateien und Fehlerprotokoll dieser App."/>
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource Divider}"/>
+              <DockPanel>
+                <Button Tag="remove-all" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="#FF8A80" Content="Alle Daten und Einträge entfernen…" VerticalAlignment="Center"
+                        AutomationProperties.Name="Alle Daten und Einträge entfernen"/>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock Text="App entfernen" Style="{StaticResource SettingTitle}"/>
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="Die App ist eine einzelne exe und richtet nichts ein. Hier löschst du ihren Datenordner und ihre Einträge in Windows; die Spiele bleiben, wie sie sind."/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
 
     <!-- Seite: ein Spiel (MainView.ShowGame), DataContext ist das Spiel; UserControl, damit UI-Automation die Seite als Element sieht -->
     <UserControl x:Name="GamePage" Visibility="Collapsed" Focusable="False" IsTabStop="False">
@@ -772,6 +962,7 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
@@ -864,6 +1055,15 @@
           <!-- MainView.FillGameTab setzt hier den Inhalt des gewählten Reiters ein -->
           <StackPanel x:Name="GameTabHost" Margin="0,0,0,8"/>
         </ScrollViewer>
+        <!-- erscheint, sobald der Reiter ungespeicherte Änderungen hat (MainView.SyncSaveBar); Strg+S speichert -->
+        <Border x:Name="SaveBar" Grid.Row="4" Grid.Column="1" Visibility="Collapsed" Background="#F20A0C0E" BorderBrush="{StaticResource Green}" BorderThickness="1"
+                CornerRadius="12" Padding="16,10" Margin="0,8,0,6">
+          <DockPanel>
+            <Button x:Name="SaveButton" Tag="tab-save" DockPanel.Dock="Right" Content="Speichern" Style="{StaticResource Primary}" Margin="8,0,0,0" ToolTip="Strg+S"/>
+            <Button Tag="tab-discard" DockPanel.Dock="Right" Content="Verwerfen" Style="{StaticResource Quiet}" ToolTip="Zurück zu den gespeicherten Werten"/>
+            <TextBlock x:Name="SaveBarText" Text="Ungespeicherte Änderungen" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          </DockPanel>
+        </Border>
       </Grid>
     </UserControl>
 

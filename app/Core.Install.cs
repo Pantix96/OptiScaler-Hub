@@ -291,7 +291,7 @@ static partial class Core
         foreach (string d in dirs)
         {
             string full = Path.Combine(dir, d);
-            if (Directory.Exists(full) && !Directory.EnumerateFileSystemEntries(full).Any()) Directory.Delete(full);
+            if (Directory.Exists(full) && !Directory.EnumerateFileSystemEntries(full).Any()) DeleteEmptyDir(full);
         }
     }
 
@@ -437,6 +437,7 @@ static partial class Core
             throw new Exception(Lang.T("Ungültiger DLL-Name für ReShade: {0}", "Invalid DLL name for ReShade: {0}", reshadeName));
         string running = RunningProcess(dir);
         if (running != null) throw new Exception(Lang.T("Spiel läuft noch ({0}). Bitte beenden.", "The game is still running ({0}). Please close it.", running));
+        RefuseSetup(dir);
         MoveOldBackups(dir);
         Source before = InstalledSource(dir);
 
@@ -945,7 +946,7 @@ static partial class Core
         {
             string name = Path.GetFileName(f).ToLowerInvariant();
             if (!(name.EndsWith(".exe") || name.EndsWith(".dll")) || ApiForeign.Any(name.StartsWith)) continue;
-            if (name.EndsWith(".exe") && NotTheGame.IsMatch(f)) continue;
+            if (name.EndsWith(".exe") && NotGameExe(dir, f)) continue;
             if (FileVersionInfo.GetVersionInfo(f).ProductName == "OptiScaler") continue; // unsere eigene DLL zählt nicht
             yield return f;
         }
@@ -1100,6 +1101,14 @@ static partial class Core
             Directory.CreateDirectory(Path.Combine(game, BackupDir));
             SaveReport(game, new UpdateReport { Source = "DLSS Unlocked", To = "NR-v0.9.86" });
             check(LoadReport(game).Source == "DLSS Unlocked", "alter Update-Bericht nicht lesbar");
+            // Dateiliste des F5-Setups: als dessen Installation erkannt, Installieren und Entfernen verweigert
+            string setup = Path.Combine(game, SetupManifest);
+            File.WriteAllText(setup, "{}");
+            check(ForeignInstalled(game) == SetupName, "Installation des F5-Setups nicht erkannt");
+            bool setupRefused = false;
+            try { RefuseSetup(game); } catch (Exception) { setupRefused = true; }
+            check(setupRefused, "Installation über das F5-Setup nicht verweigert");
+            File.Delete(setup);
         }
         finally { DeleteTestDir(tmp); }
     }
@@ -1268,9 +1277,11 @@ static partial class Core
     }
 
     // Fremde Installation im Ordner, nur lesend erkannt: Name für die Anzeige, null ohne.
-    // Mit Dateiliste der App ist es die eigene, auch wenn daneben Fremdes liegt.
+    // Mit Dateiliste der App ist es die eigene, auch wenn daneben Fremdes liegt. Ausnahme: die Dateiliste des F5-Setups
+    // geht vor, denn dessen „Remove“ träfe auch Dateien dieser App (Installieren verweigert RefuseSetup ohnehin).
     public static string ForeignInstalled(string dir)
     {
+        if (File.Exists(Path.Combine(dir, SetupManifest))) return SetupName;
         if (InstalledSource(dir) != null) return null;
         if (FindUninstallers(dir).Count > 0 || File.Exists(Path.Combine(dir, Legacy.Asi))) return Legacy.Name;
         var found = ForeignDlls(dir).Select(ForeignProduct).ToList();
@@ -1278,6 +1289,16 @@ static partial class Core
     }
 
     const string Enabler = "DLSS Enabler"; // bringt OptiScaler mit, lädt sich unter einem Proxy-Namen
+    // Dateiliste von janblades OptiScaler-F5-Setup: dessen „Remove“ löscht jede gelistete Datei mit passendem Hash,
+    // auch eine, die diese App darübergelegt hat. Darum hier nie installieren oder entfernen, solange sie liegt.
+    public const string SetupManifest = "OptiScaler-F5.install.json", SetupName = "OptiScaler-F5 Setup";
+
+    static void RefuseSetup(string dir)
+    {
+        if (File.Exists(Path.Combine(dir, SetupManifest)))
+            throw new Exception(Lang.T("Dieses Spiel wurde mit dem OptiScaler-F5-Setup eingerichtet. Entferne es zuerst dort: Setup starten, Spiel wählen, „Remove“. Danach kann der Hub es installieren.",
+                "This game was set up with the OptiScaler-F5 setup. Remove it there first: start the setup, pick the game, choose “Remove”. Then the Hub can install it."));
+    }
     // nur Namen, die keinem Spiel gehören; amd_fidelityfx_*.dll und libxess.dll können eigene des Spiels sein
     static readonly string[] ForeignExtras = { "OptiScaler.ini", "OptiScaler.log", "Remove_OptiScaler.bat", "Remove OptiScaler.bat",
         "dlss-enabler.ini", "dlss-enabler.log", ".nodix_dlssenabler_version", "nvngx-wrapper.dll" }; // dlssg_to_fsr3_amd_is_better.dll nicht: kann zu Nukems eigener Mod gehören
@@ -1303,6 +1324,7 @@ static partial class Core
     {
         string foreign = ForeignInstalled(dir);
         if (foreign == null) throw new Exception(Lang.T("Keine Installation von OptiScaler in diesem Ordner.", "No OptiScaler installation in this folder."));
+        RefuseSetup(dir);
         foreach (string f in ForeignDlls(dir)) CheckNotLoaded(f);
         MoveOldBackups(dir);
         string backup = NextBackup(dir);

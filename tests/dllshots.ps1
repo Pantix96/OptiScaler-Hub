@@ -1,5 +1,5 @@
 ﻿# DLL-Update über die Oberfläche: eigener Datenordner und zwei Temp-Spiele mit alten, signierten DLLs (Streamline, im ersten auch FSR).
-# Öffnet per UI-Automation (ohne Maus) „DLSS-Dateien aktualisieren“ und „nur Streamline“ im Kurzmenü, „Auswahl aktualisieren“, die Sicherungen und den Reiter DLSS-Dateien der Spielseite (auch „Zurückholen“),
+# Öffnet per UI-Automation (ohne Maus) „DLSS-Dateien aktualisieren“ und „nur Streamline“ im Kurzmenü, „Auswahl aktualisieren“, die Sicherungen und den Reiter Spieldateien der Spielseite (auch „Zurückholen“),
 # speichert die Dialoge als PNG und prüft, dass Dateien ersetzt, gesichert und zurückgeholt sind. Echte Spielordner kommen nicht vor.
 # Aufruf: powershell -NoProfile -ExecutionPolicy Bypass -File tests\dllshots.ps1
 $ErrorActionPreference = 'Stop'
@@ -103,10 +103,10 @@ try {
   Check (Test-Path "$game\bin\sl.common.dlsss") 'Sicherung sl.common.dlsss vorhanden'
   Check ((Get-FileHash -LiteralPath $swapper).Hash -eq $swapperHash) 'sl.common.dll.dlsss von DLSS Swapper unverändert'
 
-  # Abbrechen in der Vorschau ändert nichts: Original zurückholen (Spielseite, Reiter DLSS-Dateien), Vorschau öffnen, abbrechen
+  # Abbrechen in der Vorschau ändert nichts: Original zurückholen (Spielseite, Reiter Spieldateien), Vorschau öffnen, abbrechen
   Invoke (ByName $main 'Spielseite: Testspiel' $CT::Button); Start-Sleep 1
   $page = ById $main 'GamePage'
-  Invoke (ByName $page 'Spielreiter: DLSS-Dateien' $CT::Button); Start-Sleep 1
+  Invoke (ByName $page 'Spielreiter: Spieldateien' $CT::Button); Start-Sleep 1
   Invoke (ByName $page 'Zurückholen' $CT::Button)
   $dlg = Win $p.Id 'DLSS-Dateien'
   Shot $dlg '14-zurueckgeholt.png'
@@ -166,11 +166,11 @@ try {
   Check ((Get-FileHash -LiteralPath $swapper).Hash -eq $swapperHash) 'sl.common.dll.dlsss nach Updates und Zurückholen unverändert'
   Invoke (ByName $dlg 'Schließen' $CT::Button); Start-Sleep 1
 
-  # Spielseite, Reiter DLSS-Dateien: alte sl.common.dll des Zweitspiels mit „alt → neu“, über den Knopf der Technik aktualisieren, danach „aktuell“
+  # Spielseite, Reiter Spieldateien: alte sl.common.dll des Zweitspiels mit „alt → neu“, über den Knopf der Technik aktualisieren, danach „aktuell“
   Invoke (ById $main 'BackButton'); Start-Sleep 1
   Invoke (ByName $main 'Spielseite: Zweitspiel' $CT::Button); Start-Sleep 1
   $page = ById $main 'GamePage'
-  Invoke (ByName $page 'Spielreiter: DLSS-Dateien' $CT::Button)
+  Invoke (ByName $page 'Spielreiter: Spieldateien' $CT::Button)
   $tech = ByName $page 'Aktualisieren: Streamline' $CT::Button
   function Texts { ($page.FindAll($T::Descendants, (Cond $A::ControlTypeProperty $CT::Text)) | ForEach-Object { $_.Current.Name }) }
   $texts = Texts

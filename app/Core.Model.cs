@@ -647,7 +647,7 @@ static partial class Core
             File.Delete(Store("310.9.16"));
             why = Why(() => FetchModel(m, rels, Dl(new[] { bad })));
             check(why != null && why.Contains("keiner bekannten Fassung") && !File.Exists(Store("310.9.16")) && !File.Exists(lastZip)
-                && !Directory.GetFiles(m.Dir, "*.tmp", SearchOption.AllDirectories).Any(), "falsche Datei aus dlssnr-runtimes: " + why);
+                && Settles(() => !Directory.GetFiles(m.Dir, "*.tmp", SearchOption.AllDirectories).Any()), "falsche Datei aus dlssnr-runtimes: " + why);
             why = Why(() => FetchModel(m, rels, Dl(new[] { old, old })));
             check(why != null && why.Contains("nicht genau eine") && !File.Exists(Store("310.9.16")), "zwei DLLs in der ZIP: " + why);
             // RTX 50: das neueste NVIDIA-Original; ohne gültige Signatur abgelehnt (Textdatei: Code 0x800B0003) und nicht als signiert gemerkt

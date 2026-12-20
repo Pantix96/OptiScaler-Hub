@@ -274,7 +274,7 @@ static partial class Core
     // Vorschlag für die exe eines Spiels: die größte, ohne Starter, Crash-Reporter, Deinstaller und Hilfsprogramme
     public static string GuessExe(string dir)
     {
-        return Walk(dir, "*.exe", 5).Where(f => !NotTheGame.IsMatch(f))
+        return Walk(dir, "*.exe", 5).Where(f => !NotGameExe(dir, f))
             .OrderByDescending(f => new FileInfo(f).Length).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
     }
 
@@ -323,6 +323,8 @@ static partial class Core
             make("CrashReportClient.exe", 900);
             make("unins000.exe", 900);
             make(@"Engine\Binaries\UnrealCEFSubProcess.exe", 900);
+            Directory.CreateDirectory(Path.Combine(tmp, "OptiScaler"));
+            make(@"OptiScaler\nr_kernels_kit.exe", 900); // Hilfsprogramm aus dem F5-Paket
             check(GuessExe(tmp) == Path.Combine(tmp, "Spiel.exe"), "exe-Vorschlag falsch: " + GuessExe(tmp));
             make(@"Engine\Binaries\Spiel-Win64-Shipping.exe", 800);
             check(GuessExe(tmp) == Path.Combine(tmp, @"Engine\Binaries\Spiel-Win64-Shipping.exe"), "größte exe im Unterordner nicht vorgeschlagen");

@@ -65,6 +65,16 @@ function ScrollTo($root, $percent, $id) {
   $sv = $root.FindFirst($T::Descendants, $c)
   if ($sv) { try { $sv.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, $percent) } catch { } }
 }
+# Auswahlliste aufklappen und eine Option suchen, ohne die Auswahl zu ändern
+function HasOption($root, $name, $option) {
+  $cb = ByName $root $name $CT::ComboBox
+  $ec = $cb.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+  $before = $cb.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name
+  $ec.Expand(); Start-Sleep -Milliseconds 500
+  try { ByName $cb $option $CT::ListItem | Out-Null } finally { $ec.Collapse(); Start-Sleep -Milliseconds 300 }
+  $after = $cb.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name
+  Check ($before -eq $after) "$name bietet $option, Auswahl unverändert"
+}
 
 # eigener Datenordner mit der echten Spieleliste und einem Spiel mit sehr langem Namen
 if (Test-Path $home2) { Remove-Item -LiteralPath $home2 -Recurse -Force }
@@ -94,7 +104,7 @@ try {
   ScrollTo $main 100 GamesScroll; Shot $main '02-spiele-unten.png'
   $tp = $main.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
 
-  # Spielseite der ersten Karte mit installiertem OptiScaler (Stand „… · Paket Version“, sonst fehlt die OptiScaler.ini für den Reiter OptiScaler)
+  # Spielseite der ersten Karte mit installiertem OptiScaler (Stand „… · Paket Version“, sonst fehlt die OptiScaler.ini für den Reiter Grafik)
   # über ihren unsichtbaren Knopf: Übersicht und Mehr ansehen, bei Start- und Mindestgröße; nichts betätigen
   $first = @($main.FindAll($T::Descendants, (Cond $A::ControlTypeProperty $CT::Button)) | Where-Object { $_.Current.Name.StartsWith('Spielseite: ') -and $_.Current.ItemStatus.Contains(' · ') }) | Select-Object -First 1
   if (-not $first) { throw 'keine Karte mit installiertem OptiScaler' }
@@ -108,42 +118,43 @@ try {
   $apiRow = @('Installiert für', 'Vorschlag', 'Grafik-API') | Where-Object { $page.FindFirst($T::Descendants, (Cond $A::NameProperty $_)) }
   Check (($apiRow -join '|') -eq 'Installiert für' -or ($apiRow -join '|') -eq 'Vorschlag') "Feld Status: $($apiRow -join ', ')"
   Shot $main '29-seite-uebersicht.png'
-  Invoke (ByName $page 'Spielreiter: Mehr' $CT::Button); Start-Sleep 1
-  Check ((ByName $page 'Spielreiter: Mehr' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Reiter Mehr gewählt'
+  Invoke (ByName $page 'Spielreiter: Verwalten' $CT::Button); Start-Sleep 1
+  Check ((ByName $page 'Spielreiter: Verwalten' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Reiter Verwalten gewählt'
   ByName $page 'Aus der Liste entfernen' $CT::Button | Out-Null
   Shot $main '30-seite-mehr.png'
-  # Reiter DLSS-Dateien nur ansehen: kein Knopf darauf wird betätigt
+  # Reiter Spieldateien nur ansehen: kein Knopf darauf wird betätigt
   function Dateien {
-    Invoke (ByName $page 'Spielreiter: DLSS-Dateien' $CT::Button)
+    Invoke (ByName $page 'Spielreiter: Spieldateien' $CT::Button)
     $c = New-Object System.Windows.Automation.AndCondition((Cond $A::NameProperty 'Liest die Dateien …'), (Cond $A::ControlTypeProperty $CT::Text))
     for ($i = 0; $i -lt 50 -and $page.FindFirst($T::Descendants, $c); $i++) { Start-Sleep -Milliseconds 200 }
-    Check (-not $page.FindFirst($T::Descendants, $c)) 'Reiter DLSS-Dateien hat gelesen'
+    Check (-not $page.FindFirst($T::Descendants, $c)) 'Reiter Spieldateien hat gelesen'
   }
   Dateien; Shot $main '33-seite-dateien.png'
-  # Reiter OptiScaler und Treiber nur ansehen: weder „Speichern“ noch „Zurücksetzen“ betätigen, nichts wird geschrieben.
+  # Reiter Grafik und NVIDIA-Treiber nur ansehen: weder „Speichern“ noch „Zurücksetzen“ betätigen, nichts wird geschrieben.
   # Voraussetzung: die erste Karte hat eine OptiScaler.ini, und eine NVIDIA-Karte ist da; sonst bricht der Test hier laut ab
   function Reiter($name) {
     Invoke (ByName $page "Spielreiter: $name" $CT::Button); Start-Sleep 1
     Check ((ByName $page "Spielreiter: $name" $CT::Button).Current.ItemStatus -eq 'gewählt') "Reiter $name gewählt"
   }
-  Reiter 'OptiScaler'
-  ByName $page 'Speichern' $CT::Button | Out-Null
+  Reiter 'Grafik'
+  ByName $page 'Alle Einstellungen zeigen' $CT::CheckBox | Out-Null
   Shot $main '37-seite-optiscaler.png'
   ScrollTo $main 100 GameTabContent; Shot $main '38-seite-optiscaler-unten.png'
   # ungespeicherte Auswahl (nur im Speicher): Reiterwechsel fragt; „Abbrechen“ bleibt, „Verwerfen“ wechselt
   $radios = $page.FindAll($T::Descendants, (Cond $A::ControlTypeProperty $CT::RadioButton))
   $pick = $radios | Where-Object { -not $_.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } | Select-Object -First 1
   $pick.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 300
-  Invoke (ByName $page 'Spielreiter: Treiber' $CT::Button)
+  ByName $page 'Speichern' $CT::Button | Out-Null # Leiste erscheint mit ungespeicherter Auswahl
+  Invoke (ByName $page 'Spielreiter: NVIDIA-Treiber' $CT::Button)
   $dlg = Win $p.Id 'Änderungen verwerfen?'
   Shot $dlg '39-seite-verwerfen.png'
   Invoke (ByName $dlg 'Abbrechen' $CT::Button); Start-Sleep 1
-  Check ((ByName $page 'Spielreiter: OptiScaler' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Abbrechen bleibt im Reiter OptiScaler'
-  Invoke (ByName $page 'Spielreiter: Treiber' $CT::Button)
+  Check ((ByName $page 'Spielreiter: Grafik' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Abbrechen bleibt im Reiter Grafik'
+  Invoke (ByName $page 'Spielreiter: NVIDIA-Treiber' $CT::Button)
   $dlg = Win $p.Id 'Änderungen verwerfen?'
   Invoke (ByName $dlg 'Verwerfen' $CT::Button); Start-Sleep 1
-  Check ((ByName $page 'Spielreiter: Treiber' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Verwerfen wechselt zum Reiter Treiber'
-  ByName $page 'Super Resolution: Standard' $CT::RadioButton | Out-Null
+  Check ((ByName $page 'Spielreiter: NVIDIA-Treiber' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Verwerfen wechselt zum Reiter NVIDIA-Treiber'
+  HasOption $page 'Super Resolution' 'Standard'
   Shot $main '40-seite-treiber.png'
   $size = $main.Current.BoundingRectangle
   # Anteil des Reiterinhalts an der Fensterhöhe: normal großer Kopf bei Startgröße, kompakter bei Mindestgröße (mindestens die Hälfte)
@@ -154,9 +165,9 @@ try {
   Check ((Anteil) -ge 0.5) ("Reiterinhalt bei Mindestgröße ($($r.Width) x $($r.Height) px): {0:P0} der Fensterhöhe" -f (Anteil))
   $f = $page.FindFirst($T::Descendants, (Cond $A::NameProperty 'Erkannte Dateien'))
   Check (-not $f -or $f.Current.IsOffscreen) 'kompakter Kopf ohne Felder bei Mindestgröße'
-  Reiter 'OptiScaler'; Shot $main '42-seite-optiscaler-mindestgroesse.png'
+  Reiter 'Grafik'; Shot $main '42-seite-optiscaler-mindestgroesse.png'
   Dateien; Shot $main '34-seite-dateien-mindestgroesse.png'
-  Invoke (ByName $page 'Spielreiter: Mehr' $CT::Button); Start-Sleep 1; Shot $main '31-seite-mehr-mindestgroesse.png'
+  Invoke (ByName $page 'Spielreiter: Verwalten' $CT::Button); Start-Sleep 1; Shot $main '31-seite-mehr-mindestgroesse.png'
   Invoke (ByName $page 'Spielreiter: Übersicht' $CT::Button); Start-Sleep 1; Shot $main '32-seite-uebersicht-mindestgroesse.png'
   $tp.Resize($size.Width, $size.Height); Start-Sleep 1
   Invoke (ById $main 'GameBack'); Start-Sleep 1
@@ -195,8 +206,8 @@ try {
   Check ((ByName $page 'Spielreiter: Übersicht' $CT::Button).Current.ItemStatus -eq 'gewählt') 'Kartenknopf öffnet die Spielseite'
   ByName $page 'Deinstallieren' $CT::Button | Out-Null
 
-  # „Bild ändern“ auf der Spielseite (Reiter Mehr): eine Store-Suche nach dem Namen, nur ansehen, „Abbrechen“ schreibt nichts
-  Invoke (ByName $page 'Spielreiter: Mehr' $CT::Button); Start-Sleep 1
+  # „Bild ändern“ auf der Spielseite (Reiter Verwalten): eine Store-Suche nach dem Namen, nur ansehen, „Abbrechen“ schreibt nichts
+  Invoke (ByName $page 'Spielreiter: Verwalten' $CT::Button); Start-Sleep 1
   Invoke (ByName $page 'Bild ändern' $CT::Button)
   $dlg = Win $p.Id 'Bild ändern'
   for ($i = 0; $i -lt 40 -and -not $dlg.FindFirst($T::Descendants, (Cond $A::ControlTypeProperty $CT::RadioButton)); $i++) { Start-Sleep -Milliseconds 250 }
@@ -233,11 +244,11 @@ try {
   # Einstellungen
   Invoke (ById $main 'NavSettings'); Start-Sleep 1
   Shot $main '09-einstellungen.png'
-  # Treiber-Presets und DLSS-Indikator (NVIDIA-Karte): nur ansehen, weder Knopf noch Schalter betätigen
-  ByName $main 'DLSS-Indikator im Spiel' $CT::CheckBox | Out-Null
-  ByName $main 'Frame Generation: Standard' $CT::RadioButton | Out-Null
-  ScrollTo $main 55 SettingsPage; Shot $main '28-einstellungen-treiber.png'
-  ScrollTo $main 0 SettingsPage
+  # Treiber-Presets und DLSS-Anzeige (NVIDIA-Karte): nur ansehen, weder Knopf noch Schalter betätigen
+  ByName $main 'DLSS-Anzeige im Spiel' $CT::CheckBox | Out-Null
+  HasOption $main 'Frame Generation' 'Standard'
+  ScrollTo $main 55 SettingsScroll; Shot $main '28-einstellungen-treiber.png'
+  ScrollTo $main 0 SettingsScroll
   ByName $main "Entfernen: $(Split-Path $long)" $CT::Button | Out-Null   # Bibliotheksordner aus state.json steht in der Liste
   # Modell-Datei: Auswahl und Anleitung vorhanden, nur ansehen (die Auswahl öffnet einen Dateidialog)
   ByName $main 'Modell-Datei wählen' $CT::Button | Out-Null

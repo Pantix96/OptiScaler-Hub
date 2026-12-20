@@ -42,14 +42,25 @@ Get-FileHash .\OptiScaler-Hub.exe -Algorithm SHA256
 
 Install, update and uninstall per game. On an update your own values in
 `OptiScaler.ini` are kept. "Install previous version" goes back to an older release if a new one
-causes trouble. Frame Generation and Neural Rendering are set on the game page, tab OptiScaler,
-with a recommendation for each value.
+causes trouble. Frame Generation, Neural Rendering, image quality and latency are set on the game
+page, tab Graphics. A box at the top suggests values for your card and the game; "Use recommended"
+fills them in and "Why?" says where each value comes from. Settings few people need stay hidden
+until you switch on "All settings". F5Low, F5's own frame generation with up to 6X and low latency,
+shows up as an output once the game has its files. Changes are written only when you click "Save"
+(or press Ctrl+S).
+
+Above the game list you can search by name (Ctrl+F) or show only games starting with one letter.
 
 ### Installations from other tools
 
 If OptiScaler was installed by hand or with another tool, the
 card says "Third-party installation". "Uninstall" moves its files into a backup folder in the game
 folder. Nothing is deleted, and the app starts nothing from the other tool.
+
+Games set up with janblade's own OptiScaler-F5 setup are recognised by its
+`OptiScaler-F5.install.json`. The app does not install, update or uninstall OptiScaler in
+them; it can still update the game's DLSS, FSR and XeSS files. To manage OptiScaler for such a
+game here, choose "Remove" in that setup first.
 
 ### Model file for Neural Rendering
 
