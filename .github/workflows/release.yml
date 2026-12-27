@@ -36,4 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$env:TAG" OptiScaler-Hub.exe OptiScaler-Hub.exe.sha256 --title "$env:TAG" --generate-notes
+        # Von Hand veröffentlichte Releases bleiben, wie sie sind; dann prüft der Lauf nur Build und Selbsttest.
+        # Ein Entwurf zählt nicht als veröffentlicht. Ohne 2>$null: das bricht in PowerShell 5.1 bei "release not found" ab.
+        run: |
+          $draft = gh release view "$env:TAG" --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -eq 0 -and $draft -eq 'false') { Write-Host "Release $env:TAG gibt es schon, nichts anzulegen."; exit 0 }
+          gh release create "$env:TAG" OptiScaler-Hub.exe OptiScaler-Hub.exe.sha256 --title "$env:TAG" --generate-notes

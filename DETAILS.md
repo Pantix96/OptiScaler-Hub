@@ -150,7 +150,8 @@ the window is open) deletes only the app's own files in the data folder; other f
 `app\Version.g.cs` (ignored by git) and runs `OptiScaler-Hub.exe --selftest` with a temporary data
 folder. `-Version X.Y.Z` sets the version (default `0.0.0`). The workflow
 `.github/workflows/release.yml` builds a release for each pushed tag `vX.Y.Z` and publishes the exe
-with `OptiScaler-Hub.exe.sha256`. The app is C# with WPF.
+with `OptiScaler-Hub.exe.sha256`. If that release is already published, it only builds and runs the
+self-test. The app is C# with WPF.
 
 Texts are bilingual through `Lang.T("German", "English")` in `app/Lang.cs`; the fixed texts of
 `app/Main.xaml` are translated in `app/Lang.Xaml.cs`, and the self-test checks that list is complete.
