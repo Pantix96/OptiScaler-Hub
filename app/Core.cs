@@ -1430,6 +1430,18 @@ static partial class Core
         check(f5lowTip(true) && !f5lowTip(false), "F5Low nur empfohlen, wenn die INI es kennt");
         check(FgWarning(new FgProbe { Gen = "RTX40" }, "F5Low.FrameGenerator", "dlssg") != null && FgWarning(new FgProbe { Gen = "RTX40", OutDlssg = true }, "F5Low.FrameGenerator", "dlssg") == null,
             "F5Low mit DLSS-FG ohne nvngx_dlssg.dll nicht gemeldet");
+        // Schlüssel=Wert wie in der INI; ohne DisableOverlays (ältere Builds) gibt es nichts zu warnen
+        Func<string, bool> steamInputOff = list => FgBlocksSteamInput(list.Split(' ').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1], StringComparer.OrdinalIgnoreCase));
+        check(steamInputOff("Hotfix.DisableOverlays=auto FrameGen.FGInput=Upscaler") && steamInputOff("Hotfix.DisableOverlays= FrameGen.FGInput=upscaler FrameGen.External=auto")
+            && steamInputOff("Hotfix.DisableOverlays=yes FrameGen.FGInput=upscaler FrameGen.Enabled=false"), "Steam Input: Quelle Upscaler mit „Automatisch“ nicht gemeldet");
+        foreach (string harmless in new[] { "Hotfix.DisableOverlays=false FrameGen.FGInput=upscaler", "Hotfix.DisableOverlays=True FrameGen.FGInput=upscaler", "FrameGen.FGInput=upscaler",
+            "Hotfix.DisableOverlays=auto FrameGen.FGInput=auto", "Hotfix.DisableOverlays=auto FrameGen.FGInput=dlssg", "Hotfix.DisableOverlays=auto",
+            "Hotfix.DisableOverlays=auto FrameGen.FGInput=upscaler FrameGen.External=true", "Hotfix.DisableOverlays=auto FrameGen.FGInput=upscaler fakenvapi.ForceXeLL=true" })
+            check(!steamInputOff(harmless), "Steam Input: falsche Warnung bei " + harmless);
+        var overlays = FgSettings.FirstOrDefault(x => x.Id == "Hotfix.DisableOverlays");
+        check(overlays != null && overlays.Default == "auto" && string.Join(",", overlays.Options.Select(o => o.Value)) == "auto,false,true", "Schalter für Steam Input fehlt oder verliert „auto“ beim Lesen");
+        check(new[] { new FgProbe(), new FgProbe { Gen = "RTX40", OutDlssg = true, GameDlssg = true }, new FgProbe { Gen = "RTX40", OutDlssg = true }, new FgProbe { Gen = "RTX30", OutDlssg = true, Arturs = true },
+            new FgProbe { Gen = "RTX30", OutDlssg = true, Nukems = true }, new FgProbe { OutFsrFg = true }, new FgProbe { OutXeFg = true } }.All(x => !FgRecommend(x).Values.ContainsKey("Hotfix.DisableOverlays")), "Empfehlung stellt Steam Input ungefragt um");
         var detect = new Dictionary<string, string> { { "MFGUnlock.RTX40", "detect" } };
         check(FgMfgUnlock(detect, "RTX40") && !FgMfgUnlock(detect, "RTX30") && !FgMfgUnlock(detect, "AMD")
             && !FgMfgUnlock(new Dictionary<string, string> { { "MFGUnlock.RTX40", "true" } }, "AMD")

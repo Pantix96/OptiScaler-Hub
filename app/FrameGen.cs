@@ -146,6 +146,12 @@ static partial class Core
             new FgOption("false", Lang.T("Aus", "Off"), Lang.T("Standard.", "Default.")),
             new FgOption("true", Lang.T("Ein", "On"), Lang.T("Einschalten, wenn Menüs oder Anzeigen im Spiel flackern. Kann abstürzen, vor allem mit Async.", "Turn it on if menus or the HUD flicker in the game. Can crash, especially with Async.")),
         } },
+        new FgSetting { Id = "Hotfix.DisableOverlays", Label = Lang.T("Steam-Overlay und Steam Input", "Steam overlay and Steam Input"), Default = "auto", Group = "Frame Generation", Advanced = true, Options = new[]
+        {
+            new FgOption("auto", Lang.T("Automatisch", "Automatic"), Lang.T("Standard. OptiScaler blockiert beides nur bei Quelle „Upscaler“.", "Default. OptiScaler blocks both only with the source “Upscaler”.")),
+            new FgOption("false", Lang.T("Erlauben", "Allow"), Lang.T("Beides bleibt an, auch das Epic-Overlay. Mit Frame Generation kann das Spiel dadurch instabil werden.", "Both stay on, and so does the Epic overlay. With Frame Generation this can make the game unstable.")),
+            new FgOption("true", Lang.T("Blockieren", "Block"), Lang.T("Beides ist aus, auch das Epic-Overlay. Controller, die Steam Input brauchen, reagieren im Spiel nicht.", "Both are off, and so is the Epic overlay. Controllers that need Steam Input do not respond in the game.")),
+        } },
         new FgSetting { Id = "Framerate.FramerateLimit", Label = Lang.T("FPS-Limit", "FPS limit"), Default = "0", Group = Lang.T("Leistung und Latenz", "Performance and latency") },
         new FgSetting { Id = "fakenvapi.ForceReflex", Label = Lang.T("Reflex erzwingen", "Force Reflex"), Default = "0", Group = Lang.T("Leistung und Latenz", "Performance and latency"), Options = new[]
         {
@@ -449,6 +455,15 @@ static partial class Core
         var ada = new[] { "RTX40" };
         return on("DLSSG.AdaMfgUnlock", ada, ada) || on("MFGUnlock.RTX40", ada, ada)
             || on("MFGUnlock.RTX2030", new[] { "RTX20", "RTX30", "RTX40" }, new[] { "RTX20", "RTX30" });
+    }
+
+    // F5 stellt „auto“ bei Quelle Upscaler beim Start auf true und blockiert dann das Steam-Overlay samt Steam Input (F5-Quelltext, dllmain.cpp,
+    // „OptiFG & Overlay Checks“). FrameGen.Enabled zählt dort nicht; External und ForceXeLL ersetzen die Quelle vorher. Alles außer true und false gilt als auto.
+    public static bool FgBlocksSteamInput(Dictionary<string, string> ini)
+    {
+        Func<string, string, bool> has = (id, value) => { string v; return ini.TryGetValue(id, out v) && v.Trim().Equals(value, StringComparison.OrdinalIgnoreCase); };
+        return ini.ContainsKey("Hotfix.DisableOverlays") && !has("Hotfix.DisableOverlays", "true") && !has("Hotfix.DisableOverlays", "false")
+            && has("FrameGen.FGInput", "upscaler") && !has("FrameGen.External", "true") && !has("fakenvapi.ForceXeLL", "true");
     }
 
     // Was das Spiel selbst mitbringt: DLL-Namen (klein) im Spielordner außer dem, was OptiScaler und Sicherungen ablegen

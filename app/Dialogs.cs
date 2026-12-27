@@ -308,8 +308,12 @@ partial class MainView
                 if (set.Id == "HDR.Enabled" && get(set.Id) == "true" && get("FrameGen.Enabled") == "true"
                     && (output == "dlssg" || input == "dlssg" || output == "f5low" && get("F5Low.FrameGenerator") == "dlssg"))
                     warn = Lang.T("HDR geht nicht zusammen mit DLSS-FG.", "HDR does not work together with DLSS-FG.");
+                bool overlays = set.Id == "Hotfix.DisableOverlays";
+                if (overlays && Core.FgBlocksSteamInput(live))
+                    warn = Lang.T("Steam Input ist mit Quelle „Upscaler“ aus. Reagiert dein Controller im Spiel nicht, „Erlauben“ wählen.", "Steam Input is off with the source “Upscaler”. If your controller does not respond in the game, choose “Allow”.");
                 // Fachleute-Einstellungen nur mit „Alle Einstellungen“; eine Warnung zeigt sie trotzdem, sonst sucht man den Fehler
-                bool visible = fits && (all || !set.Advanced || warn != null);
+                // Steam Input bleibt bei Quelle Upscaler stehen, sonst verschwände der Schalter mit dem Klick auf „Erlauben“
+                bool visible = fits && (all || !set.Advanced || warn != null || overlays && input == "upscaler");
                 if (fits && !visible) more++;
                 blocks[set.Id].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
                 hints[set.Id].Text = (o != null ? o.Hint : set.Options == null ? Lang.T("Bilder pro Sekunde, die nicht überschritten werden, inklusive erzeugter Bilder. 0 = kein Limit.", "Frames per second that will not be exceeded, including generated frames. 0 = no limit.") : Lang.T("Eigener Wert: ", "Custom value: ") + current[set.Id])
